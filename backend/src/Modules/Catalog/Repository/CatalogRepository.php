@@ -215,8 +215,14 @@ final class CatalogRepository
     private function productFilterSql(array $filters): array
     {
         $prefix = '';
-        $conditions = ['p.status = :product_status'];
-        $parameters = ['product_status' => 'active'];
+        $conditions = [
+            'p.status = :product_status',
+            'EXISTS (
+                SELECT 1 FROM categories public_category
+                WHERE public_category.id = p.category_id AND public_category.is_active = :product_category_active
+            )',
+        ];
+        $parameters = ['product_status' => 'active', 'product_category_active' => 1];
 
         if ($filters['category_id'] !== null) {
             $prefix = 'WITH RECURSIVE category_scope (id) AS (
@@ -238,33 +244,29 @@ final class CatalogRepository
             $parameters['search_name'] = '%' . $escaped . '%';
         }
 
-        $variantConditions = ['matched_variant.product_id = p.id'];
-        $hasVariantFilter = false;
+        $variantConditions = [
+            'matched_variant.product_id = p.id',
+            'matched_variant.is_active = :matched_variant_active',
+        ];
+        $parameters['matched_variant_active'] = 1;
         foreach (['color_id' => 'color_id', 'size_id' => 'size_id'] as $filterName => $column) {
             if ($filters[$filterName] !== null) {
                 $variantConditions[] = "matched_variant.$column = :filter_$column";
                 $parameters['filter_' . $column] = $filters[$filterName];
-                $hasVariantFilter = true;
             }
         }
         if ($filters['min_price'] !== null) {
             $variantConditions[] = 'matched_variant.price >= :filter_min_price';
             $parameters['filter_min_price'] = $filters['min_price'];
-            $hasVariantFilter = true;
         }
         if ($filters['max_price'] !== null) {
             $variantConditions[] = 'matched_variant.price <= :filter_max_price';
             $parameters['filter_max_price'] = $filters['max_price'];
-            $hasVariantFilter = true;
         }
-        if ($hasVariantFilter) {
-            $variantConditions[] = 'matched_variant.is_active = :filter_variant_active';
-            $parameters['filter_variant_active'] = 1;
-            $conditions[] = 'EXISTS (
-                SELECT 1 FROM product_variants matched_variant
-                WHERE ' . implode(' AND ', $variantConditions) . '
-            )';
-        }
+        $conditions[] = 'EXISTS (
+            SELECT 1 FROM product_variants matched_variant
+            WHERE ' . implode(' AND ', $variantConditions) . '
+        )';
 
         return [$prefix, implode(' AND ', $conditions), $parameters];
     }

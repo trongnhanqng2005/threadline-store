@@ -27,8 +27,8 @@ Cột Success chứa JSON envelope đầy đủ; dữ liệu mô tả là ví d�
 - When `color_id` and `size_id` are both present, both predicates match the same `product_variants` row; matches from separate variants do not combine.
 - For a parent `category_id`, product search/list includes products assigned to that category or any active descendant category.
 - `GET /api/v1/storefront/settings` exposes exactly `store_name`, `store_phone`, `store_email`, `store_address`, `shipping_flat_fee`, and `return_policy` from `store_settings`.
-- Public product status is only `active`; `draft` and `inactive` are not returned. `product_variants.is_active` and `stock_quantity` determine purchase availability.
-- `search q` uses the indexed `products.name` behavior supported by current schema; full-text/search engine is not promised.
+- The list and pagination count require an active category and at least one active variant. Public product status is only `active`; `draft` and `inactive` are not returned. `product_variants.is_active` and `stock_quantity` determine purchase availability.
+- `search q` matches a literal substring of `products.name`. A leading wildcard can require a scan even with the existing name index.
 
 ## Cart contract
 
