@@ -1,0 +1,42 @@
+# Threadline Store — tài liệu kỹ thuật
+
+Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc tả sản phẩm và dữ liệu là nguồn đầu vào cho thiết kế kiến trúc, API và vận hành.
+
+## Cấu trúc và trạng thái
+
+| Lớp | Tài liệu | Trạng thái |
+|---|---|---|
+| `product/` | [01 Vision & Scope](product/01-vision-and-scope.md) | Hoàn thành bản V1 |
+| `product/` | [02 Functional Requirements](product/02-functional-requirements.md) | Hoàn thành bản V1 |
+| `product/` | [03 Business Rules & Flows](product/03-business-rules-and-flows.md) | Hoàn thành V1, enum đối chiếu DBML |
+| `database/` | [01 ERD Overview](database/01-erd-overview.md) | Hoàn thành, đối chiếu DBML V1.1 |
+| `database/` | [02 Data Dictionary](database/02-data-dictionary.md) | Hoàn thành: 21 bảng, 170 cột, 9 enum |
+| `database/` | [03 Concurrency & Migrations](database/03-concurrency-and-migrations.md) | Hoàn thành theo index/schema V1.1 |
+| `architecture/` | [01 System Topology](architecture/01-system-topology.md) | Hoàn thành V1 |
+| `architecture/` | [02 Backend Architecture](architecture/02-backend-architecture.md) | Hoàn thành V1 |
+| `architecture/` | [03 Frontend Architecture](architecture/03-frontend-architecture.md) | Hoàn thành V1 |
+| `architecture/adr/` | [4 ADR](architecture/README.md) | Hoàn thành; Accepted theo hướng đã chốt trong yêu cầu |
+| `api/` | [00 API Conventions](api/00-api-conventions.md) | Hoàn thành V1 |
+| `api/` | [01 Auth & Customer](api/01-auth-and-customer.md) | Hoàn thành V1 |
+| `api/` | [02 Catalog & Cart](api/02-catalog-and-cart.md) | Hoàn thành V1 |
+| `api/` | [03 Checkout, Coupons & Orders](api/03-checkout-coupons-and-orders.md) | Hoàn thành V1 |
+| `api/` | [04 Returns & Reviews](api/04-returns-and-reviews.md) | Hoàn thành V1 |
+| `api/` | [05 Admin Backoffice](api/05-admin-backoffice.md) | Hoàn thành V1 |
+| `operations/` | [README](operations/README.md) | Chạy khung local, migration, integration test và E2E |
+
+## Quy ước mã tài liệu
+
+- `FR-CUS-xx`: yêu cầu chức năng phía khách hàng; `FR-ADM-xx`: yêu cầu chức năng phía quản trị.
+- `BR-xx`: quy tắc nghiệp vụ xuyên suốt các luồng.
+- `ADR-xxx`: quyết định kiến trúc cần ghi lại lý do, phương án cân nhắc và hệ quả. ADR đặt tại `architecture/adr/` theo số thứ tự tăng dần; trạng thái đề xuất/đã chấp nhận phải ghi rõ.
+- Mã đã phát hành không đổi hoặc tái sử dụng. Khi loại bỏ yêu cầu, giữ mã và đánh dấu deprecated trong tài liệu.
+
+## Nguồn chuẩn và ranh giới
+
+`database/schema.dbml` là nguồn chuẩn duy nhất cho tên bảng/cột, kiểu dữ liệu, enum, khóa và index. [Migration 001](../database/migrations/001_init_schema.sql) triển khai schema V1.1 trên MySQL 8. Xem [CONSTRAINTS.md](../CONSTRAINTS.md) trước khi thiết kế hoặc sửa code.
+
+## Lộ trình tài liệu
+
+1. Product requirements và business rules V1 đã được ghi tại `product/`.
+2. ERD/data dictionary đã đối chiếu DBML V1.1; kiến trúc topology/backend/frontend đã được ghi tại `architecture/`.
+3. API Contract V1 đã được ghi tại `api/`. Khung hiện thực hóa health check và App Shell. Các module nghiệp vụ sẽ được triển khai theo hợp đồng V1 ở giai đoạn sau.

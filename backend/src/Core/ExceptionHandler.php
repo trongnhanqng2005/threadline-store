@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core;
+
+use App\Core\Http\JsonResponse;
+use PDOException;
+use Throwable;
+
+final class ExceptionHandler
+{
+    public static function respond(Throwable $exception): void
+    {
+        if ($exception instanceof PDOException) {
+            error_log('Threadline Store: database operation failed.');
+            self::databaseUnavailable()->send();
+            return;
+        }
+
+        error_log('Threadline Store: unhandled ' . $exception::class);
+        JsonResponse::error(500, 'INTERNAL_ERROR', 'Đã xảy ra lỗi máy chủ.')->send();
+    }
+
+    public static function databaseUnavailable(): JsonResponse
+    {
+        return JsonResponse::error(503, 'DATABASE_UNAVAILABLE', 'Cơ sở dữ liệu chưa sẵn sàng.');
+    }
+}

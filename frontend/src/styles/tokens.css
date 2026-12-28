@@ -1,0 +1,26 @@
+:root {
+  --threadline-paper: #f6f4ee;
+  --threadline-surface: #fffdfa;
+  --threadline-ink: #252b24;
+  --threadline-stone: #eeece3;
+  --threadline-seam: #d6d2c4;
+  --threadline-olive: #42523f;
+  --threadline-green: #256143;
+  --threadline-rust: #9a372e;
+  --threadline-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --threadline-display: Georgia, "Times New Roman", serif;
+
+  --background: var(--threadline-paper);
+  --foreground: var(--threadline-ink);
+  --card: var(--threadline-surface);
+  --card-foreground: var(--threadline-ink);
+  --muted: var(--threadline-stone);
+  --muted-foreground: var(--threadline-olive);
+  --border: var(--threadline-seam);
+  --primary: var(--threadline-olive);
+  --primary-foreground: var(--threadline-paper);
+  --ring: var(--threadline-olive);
+  --success: var(--threadline-green);
+  --destructive: var(--threadline-rust);
+  --radius: 0.75rem;
+}

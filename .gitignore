@@ -1,0 +1,38 @@
+# Dependencies and local secrets
+**/vendor/
+**/node_modules/
+**/.env
+**/.env.*
+!**/.env.example
+/backend/storage/uploads/*
+!/backend/storage/uploads/.gitkeep
+/backend/storage/logs/*
+!/backend/storage/logs/.gitkeep
+
+# Frontend output
+/frontend/dist/
+
+# Test artifacts
+test-results/
+playwright-report/
+
+# Project-local caches and generated artifacts
+/.artifacts/
+
+# Windows and Laragon artifacts
+Thumbs.db
+ehthumbs.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.stackdump
+*.log
+/laragon.ini
+/.laragon/
+
+# Local IDE files
+.idea/
+.vscode/
+.vs/
+*.suo
+*.user
+*.swp

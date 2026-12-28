@@ -1,0 +1,38 @@
+# Catalog & Cart API
+
+Public catalog excludes products not `active` and categories not active. Variant price/stock is authoritative from API and revalidated at checkout.
+
+Cột Success chứa JSON envelope đầy đủ; dữ liệu mô tả là ví dụ contract.
+
+| FR | Method + Path | Auth / Role | Params / Request Body | Success response | Lỗi phổ biến |
+|---|---|---|---|---|---|
+| `FR-CUS-02` | `GET /api/v1/categories` | Public / Guest, Customer | Query optional `tree=true`, `parent_id`, `is_active` (public chỉ active) | `200` `{"success":true,"data":[{"id":1,"parent_id":null,"name":"Áo","slug":"ao","sort_order":1,"children":[]}],"error":null,"meta":{}}` | `400 BAD_REQUEST`; `422 VALIDATION_ERROR` |
+| `FR-CUS-03` | `GET /api/v1/colors` | Public / Guest, Customer | Không có; trả lookup đang được dùng bởi sản phẩm active | `200` `{"success":true,"data":[{"id":1,"name":"Đen","hex_code":"#000000"}],"error":null,"meta":{}}` | `500 INTERNAL_ERROR` |
+| `FR-CUS-03` | `GET /api/v1/sizes` | Public / Guest, Customer | Query optional `sort_by=sort_order|name`, `sort_order=asc|desc` | `200` `{"success":true,"data":[{"id":1,"name":"M","sort_order":2}],"error":null,"meta":{}}` | `422 VALIDATION_ERROR` |
+| `FR-CUS-02` | `GET /api/v1/products` | Public / Guest, Customer | Query `q`, `category_id`, `color_id`, `size_id`, `min_price`, `max_price`, `sort_by=name|created_at|price`, `sort_order`, `page`, `limit` | `200` `{"success":true,"data":[{"id":"101","category_id":1,"name":"Áo thun","slug":"ao-thun","status":"active","primary_image_url":"/uploads/a.jpg","price_min":"120000.00","price_max":"150000.00"}],"error":null,"meta":{"page":1,"limit":20,"total":1,"total_pages":1}}` | `400 BAD_REQUEST`; `422 VALIDATION_ERROR` |
+| `FR-CUS-02` | `GET /api/v1/products/{product_id}` | Public / Guest, Customer | Path `product_id` | `200` `{"success":true,"data":{"id":"101","category_id":1,"name":"Áo thun","slug":"ao-thun","description":"...","status":"active","images":[{"id":"501","color_id":1,"image_url":"/uploads/a.jpg","is_primary":true,"sort_order":0}],"variants":[{"id":"901","color":{"id":1,"name":"Đen","hex_code":"#000000"},"size":{"id":2,"name":"M","sort_order":2},"sku":"TEE-BLK-M","price":"120000.00","stock_quantity":3,"is_active":true}]},"error":null,"meta":{}}` | `404 NOT_FOUND`; `422 VALIDATION_ERROR` |
+| `FR-CUS-04` | `GET /api/v1/me/cart` | Bearer / Customer | Không có | `200` `{"success":true,"data":{"id":"77","items":[{"id":"88","variant_id":"901","quantity":1,"product":{"id":"101","name":"Áo thun","image_url":"/uploads/a.jpg"},"variant":{"sku":"TEE-BLK-M","color_name":"Đen","size_name":"M","price":"120000.00","stock_quantity":3}}]},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `403 ACCOUNT_LOCKED` |
+| `FR-CUS-04` | `POST /api/v1/me/cart/items` | Bearer / Customer | JSON `{ "variant_id":"901", "quantity":1 }` | `201` `{"success":true,"data":{"id":"88","variant_id":"901","quantity":1},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 VARIANT_NOT_FOUND`; `409 OUT_OF_STOCK`; `422 VALIDATION_ERROR` |
+| `FR-CUS-04` | `PATCH /api/v1/me/cart/items/{item_id}` | Bearer / Customer | JSON `{ "quantity":2 }` | `200` `{"success":true,"data":{"id":"88","variant_id":"901","quantity":2},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 NOT_FOUND`; `409 OUT_OF_STOCK`; `422 VALIDATION_ERROR` |
+| `FR-CUS-04` | `DELETE /api/v1/me/cart/items/{item_id}` | Bearer / Customer | Path `item_id` | `200` `{"success":true,"data":{"deleted":true},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 NOT_FOUND` |
+| `FR-CUS-04` | `PUT /api/v1/me/cart/sync` | Bearer / Customer | JSON `{ "items":[{"variant_id":"901","quantity":1},{"variant_id":"902","quantity":2}] }`; merge guest items into server cart by variant | `200` `{"success":true,"data":{"id":"77","items":[{"variant_id":"901","quantity":1},{"variant_id":"902","quantity":2}],"warnings":[]},"error":null,"meta":{}}`; returned cart is canonical server state | `401 UNAUTHENTICATED`; `404 VARIANT_NOT_FOUND`; `409 OUT_OF_STOCK`; `422 VALIDATION_ERROR` |
+| `FR-CUS-10` | `GET /api/v1/storefront/settings` | Public / Guest, Customer | Không có | `200` `{"success":true,"data":{"store_phone":"...","store_email":"...","shipping_flat_fee":"30000.00","return_policy":"..."},"error":null,"meta":{}}`; only approved public keys from `store_settings` | `500 INTERNAL_ERROR` |
+
+## Catalog contract
+
+- Product detail includes active variants and `product_images`; image with `color_id:null` is shared image, non-null `color_id` is color-specific.
+- Sort/filter keys are allowlisted. `price` filter/sort applies to variants; response `price_min`/`price_max` is derived, not stored on `products`.
+- Public product status is only `active`; `draft` and `inactive` are not returned. `product_variants.is_active` and `stock_quantity` determine purchase availability.
+- `search q` uses the indexed `products.name` behavior supported by current schema; full-text/search engine is not promised.
+
+## Cart contract
+
+- `cart_items` has unique `(cart_id, variant_id)`. Adding an existing variant increases/merges its quantity; `PUT /sync` merges each guest quantity into the existing server quantity, then validates current active status and stock.
+- `cart_items` schema has no price field. Cart line price is current variant price for display only; checkout recalculates (`BR-02`).
+- If some sync item is unavailable, baseline response is `409` with `error.details.items` listing each `variant_id` and reason; no partial merge is committed.
+
+## Lỗi dạng chi tiết
+
+```json
+{"success":false,"data":null,"error":{"code":"OUT_OF_STOCK","message":"Biến thể không đủ tồn kho.","details":{"variant_id":"901","available_quantity":1}},"meta":{}}
+```

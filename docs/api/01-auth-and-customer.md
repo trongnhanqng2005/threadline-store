@@ -1,0 +1,30 @@
+# Auth & Customer API
+
+Mọi response theo envelope ở [00 API Conventions](00-api-conventions.md). Path ID là chuỗi số. Các route `/me/*` chỉ trả dữ liệu thuộc principal đang xác thực.
+
+Cột Success chứa JSON envelope đầy đủ; dữ liệu mô tả là ví dụ contract.
+
+| FR | Method + Path | Auth / Role | Params / Request Body | Success response | Lỗi phổ biến |
+|---|---|---|---|---|---|
+| `FR-CUS-01` | `POST /api/v1/auth/register` | Public / Guest | JSON `{ "full_name":"Lan Nguyen", "email":"lan@example.com", "phone":"0900000000", "password":"..." }`; phone optional | `201` `{"success":true,"data":{"user":{"id":"42","full_name":"Lan Nguyen","email":"lan@example.com","phone":"0900000000","role_code":"customer","status":"active"},"access_token":"<jwt>","token_type":"Bearer","expires_at":"2026-12-29T09:30:00+07:00"},"error":null,"meta":{}}` | `400 BAD_REQUEST`; `409 DUPLICATE_EMAIL`, `DUPLICATE_PHONE`; `422 VALIDATION_ERROR` |
+| `FR-CUS-01` | `POST /api/v1/auth/login` | Public / Guest | JSON `{ "email":"lan@example.com", "password":"..." }` | `200` `{"success":true,"data":{"access_token":"<jwt>","token_type":"Bearer","expires_at":"2026-12-29T09:30:00+07:00","user":{"id":"42","full_name":"Lan Nguyen","role_code":"customer","status":"active"}},"error":null,"meta":{}}` | `401 INVALID_CREDENTIALS`; `403 ACCOUNT_LOCKED`; `422 VALIDATION_ERROR` |
+| `FR-CUS-01` | `POST /api/v1/auth/logout` | Bearer / Customer, Staff, Admin | Body `{}`; client discards token after success | `200` `{"success":true,"data":{"logged_out":true},"error":null,"meta":{}}` | `401 UNAUTHENTICATED` |
+| `FR-CUS-01` | `POST /api/v1/auth/password/forgot` | Public / Guest | JSON `{ "email":"lan@example.com" }` | `202` `{"success":true,"data":{"message":"Nếu tài khoản tồn tại, hướng dẫn đặt lại mật khẩu sẽ được gửi."},"error":null,"meta":{}}`; response không tiết lộ email tồn tại | `400 BAD_REQUEST`; `422 VALIDATION_ERROR` |
+| `FR-CUS-01` | `POST /api/v1/auth/password/reset` | Public / Guest | JSON `{ "token":"<reset-token>", "new_password":"..." }` | `200` `{"success":true,"data":{"password_reset":true},"error":null,"meta":{}}` | `401 RESET_TOKEN_INVALID`; `409 RESET_TOKEN_USED`; `422 VALIDATION_ERROR` |
+| `FR-CUS-01` | `GET /api/v1/me` | Bearer / Customer, Staff, Admin | Không có | `200` `{"success":true,"data":{"id":"42","role_code":"customer","full_name":"Lan Nguyen","email":"lan@example.com","phone":null,"status":"active","created_at":"2026-12-29T08:30:00+07:00"},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `403 ACCOUNT_LOCKED` |
+| `FR-CUS-01` | `PATCH /api/v1/me` | Bearer / Customer, Staff, Admin | JSON partial `{ "full_name":"Lan N.", "phone":"0900000000" }`; chỉ field cho phép | `200` `{"success":true,"data":{"id":"42","full_name":"Lan N.","email":"lan@example.com","phone":"0900000000"},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `409 DUPLICATE_EMAIL`, `DUPLICATE_PHONE`; `422 VALIDATION_ERROR` |
+| `FR-CUS-05` | `GET /api/v1/me/addresses` | Bearer / Customer | Query `page`, `limit` | `200` `{"success":true,"data":[{"id":"7","recipient_name":"Lan Nguyen","recipient_phone":"0900000000","province":"...","district":null,"ward":"...","street_address":"...","is_default":true}],"error":null,"meta":{"page":1,"limit":20,"total":1,"total_pages":1}}`, pagination in `meta` | `401 UNAUTHENTICATED`; `422 VALIDATION_ERROR` |
+| `FR-CUS-05` | `POST /api/v1/me/addresses` | Bearer / Customer | JSON `{ "recipient_name":"Lan Nguyen", "recipient_phone":"0900000000", "province":"...", "district":null, "ward":"...", "street_address":"...", "is_default":true }` | `201` `{"success":true,"data":{"id":"7","recipient_name":"Lan Nguyen","recipient_phone":"0900000000","province":"...","district":null,"ward":"...","street_address":"...","is_default":true},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `422 VALIDATION_ERROR` |
+| `FR-CUS-05` | `GET /api/v1/me/addresses/{address_id}` | Bearer / Customer | Path `address_id` | `200` `{"success":true,"data":{"id":"7","recipient_name":"Lan Nguyen","recipient_phone":"0900000000","province":"...","district":null,"ward":"...","street_address":"...","is_default":true},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 NOT_FOUND` |
+| `FR-CUS-05` | `PATCH /api/v1/me/addresses/{address_id}` | Bearer / Customer | Path ID; JSON partial address fields | `200` `{"success":true,"data":{"id":"7","recipient_name":"Lan Nguyen","recipient_phone":"0900000000","province":"...","district":null,"ward":"...","street_address":"...","is_default":false},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 NOT_FOUND`; `422 VALIDATION_ERROR` |
+| `FR-CUS-05` | `PUT /api/v1/me/addresses/{address_id}/default` | Bearer / Customer | Path ID; body `{}` | `200` `{"success":true,"data":{"id":"7","is_default":true},"error":null,"meta":{}}`; other address defaults for the user become false atomically | `401 UNAUTHENTICATED`; `404 NOT_FOUND`; `409 CONFLICT` |
+| `FR-CUS-05` | `DELETE /api/v1/me/addresses/{address_id}` | Bearer / Customer | Path ID | `200` `{"success":true,"data":{"deleted":true},"error":null,"meta":{}}`; cannot delete address of another user; existing orders retain address snapshots | `401 UNAUTHENTICATED`; `404 NOT_FOUND` |
+
+## Quy tắc dữ liệu
+
+- Register luôn gán role `customer`; client không được gửi `role_id`/`role_code` để tự nâng quyền.
+- Email unique theo `users.email`; phone nullable/unique theo schema. Password không bao giờ xuất trong response; backend lưu `password_hash`.
+- `district` được gửi `null` hoặc bỏ qua; `province`, `ward`, `street_address`, recipient fields bắt buộc theo schema.
+- Chỉ một address/user được chọn default sau transaction. Xóa địa chỉ default đặt lại selection theo policy; orders không FK tới address và giữ snapshot.
+- Unique “một default/user” không có composite index trong schema; service phải serialize thao tác chọn default bằng transaction/lock theo user.
+- Password reset token có hash/lifecycle trong `password_resets`; response forgot password luôn trung tính.
