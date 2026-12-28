@@ -18,23 +18,58 @@ final class Router
 
     public function methodsFor(string $path): array
     {
-        return array_keys($this->routes[$path] ?? []);
+        $route = $this->findRoute($path);
+        return $route === null ? [] : array_keys($route['methods']);
     }
 
     public function dispatch(Request $request): JsonResponse
     {
-        $routes = $this->routes[$request->path] ?? [];
-        if ($routes === []) {
+        $route = $this->findRoute($request->path);
+        if ($route === null) {
             return JsonResponse::error(404, 'NOT_FOUND', 'Không tìm thấy đường dẫn.');
         }
 
-        $handler = $routes[$request->method] ?? null;
+        $handler = $route['methods'][$request->method] ?? null;
         if ($handler === null) {
             return JsonResponse::error(405, 'METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.', [
-                'Allow' => implode(', ', array_keys($routes)),
+                'Allow' => implode(', ', array_keys($route['methods'])),
             ]);
         }
 
-        return $handler($request);
+        return $handler($request, $route['params']);
+    }
+
+    /** @return array{methods: array<string, Closure>, params: array<string, string>}|null */
+    private function findRoute(string $path): ?array
+    {
+        foreach ($this->routes as $routePath => $methods) {
+            $params = $this->matchPath($routePath, $path);
+            if ($params !== null) {
+                return ['methods' => $methods, 'params' => $params];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array<string, string>|null */
+    private function matchPath(string $routePath, string $path): ?array
+    {
+        $routeSegments = explode('/', trim($routePath, '/'));
+        $pathSegments = explode('/', trim($path, '/'));
+        if (count($routeSegments) !== count($pathSegments)) {
+            return null;
+        }
+
+        $params = [];
+        foreach ($routeSegments as $index => $routeSegment) {
+            if (preg_match('/^\{([a-zA-Z][a-zA-Z0-9_]*)\}$/', $routeSegment, $matches) === 1) {
+                $params[$matches[1]] = rawurldecode($pathSegments[$index]);
+            } elseif ($routeSegment !== $pathSegments[$index]) {
+                return null;
+            }
+        }
+
+        return $params;
     }
 }
