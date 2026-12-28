@@ -45,7 +45,7 @@ npm --prefix frontend run build
 npm --prefix frontend run test:e2e
 ```
 
-PHPUnit kiểm tra health và API catalog qua HTTP với MySQL thật. Playwright khởi động Vite trên cổng `4173` và kiểm tra luồng chọn sản phẩm, màu, size và trạng thái hết hàng trên Chromium. Cache và báo cáo nằm trong `.artifacts/`. GitHub Actions chạy trên push vào `main` và PR hướng tới `main`, lưu báo cáo và log nếu thất bại.
+PHPUnit kiểm tra health và API catalog qua HTTP với MySQL thật. Dùng cùng database kiểm thử cho PHPUnit và PHP server. Test ẩn sản phẩm cần quyền SELECT, INSERT và DELETE để tạo rồi dọn các bản ghi tạm trong categories, products và product_variants. Playwright khởi động Vite trên cổng `4173` và kiểm tra luồng chọn sản phẩm, màu, size và trạng thái hết hàng trên Chromium. Cache và báo cáo nằm trong `.artifacts/`. GitHub Actions chạy trên push vào `main` và PR hướng tới `main`, lưu báo cáo và log nếu thất bại.
 
 ## Ranh giới triển khai
 

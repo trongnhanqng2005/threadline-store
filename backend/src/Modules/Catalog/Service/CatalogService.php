@@ -161,9 +161,7 @@ final class CatalogService
             throw new ValidationException(['slug' => ['slug chỉ được chứa chữ thường, số và dấu gạch nối.']]);
         }
 
-        $product = $this->repository->findProductBySlug($slug);
-
-        return $product === null ? null : $this->completeProductDetail($product);
+        return $this->productDetail($this->repository->findProductBySlug($slug));
     }
 
     public function storefrontSettings(): array
