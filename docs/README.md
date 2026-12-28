@@ -22,7 +22,9 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 | `api/` | [03 Checkout, Coupons & Orders](api/03-checkout-coupons-and-orders.md) | Hoàn thành V1 |
 | `api/` | [04 Returns & Reviews](api/04-returns-and-reviews.md) | Hoàn thành V1 |
 | `api/` | [05 Admin Backoffice](api/05-admin-backoffice.md) | Hoàn thành V1 |
-| `operations/` | [README](operations/README.md) | Chạy khung local, migration, integration test và E2E |
+| `specs/` | [Lát cắt 1](specs/slice-1-catalog.md) | Dữ liệu demo, catalog công khai và storefront |
+| `design/` | [Design System](design/design-system.md) | Đã duyệt cho storefront |
+| `operations/` | [README](operations/README.md) | Chạy storefront local, migration, integration test và E2E |
 
 ## Quy ước mã tài liệu
 
@@ -39,4 +41,4 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 
 1. Product requirements và business rules V1 đã được ghi tại `product/`.
 2. ERD/data dictionary đã đối chiếu DBML V1.1; kiến trúc topology/backend/frontend đã được ghi tại `architecture/`.
-3. API Contract V1 đã được ghi tại `api/`. Khung hiện thực hóa health check và App Shell. Các module nghiệp vụ sẽ được triển khai theo hợp đồng V1 ở giai đoạn sau.
+3. API Contract V1 đã được ghi tại `api/`. Lát cắt 1 hiện thực hóa health, catalog công khai và thông tin cửa hàng. Trang chủ, danh sách và chi tiết sản phẩm dùng dữ liệu từ API. Auth, giỏ hàng, checkout và Admin thuộc các lát cắt sau.
