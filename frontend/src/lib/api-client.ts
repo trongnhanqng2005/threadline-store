@@ -4,7 +4,18 @@ const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/+
 
 export const healthPath = `${apiBaseUrl}/health`;
 
-async function readApi<T>(url: string, signal: AbortSignal): Promise<T> {
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export async function readApi<T>(url: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
     cache: "no-store",
@@ -13,10 +24,12 @@ async function readApi<T>(url: string, signal: AbortSignal): Promise<T> {
 
   const envelope: ApiEnvelope<T> | null = await response.json().catch(() => null);
   if (!response.ok || envelope?.success !== true) {
-    throw new Error(
+    throw new ApiError(
       envelope?.success === false
         ? envelope.error?.message
         : `API response was unsuccessful (HTTP ${response.status}).`,
+      response.status,
+      envelope?.success === false ? envelope.error.code : undefined,
     );
   }
 

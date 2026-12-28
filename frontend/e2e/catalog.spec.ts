@@ -1,0 +1,86 @@
+import { expect, test } from "@playwright/test";
+
+test("guest discovers a product and checks its color and stock variants", async ({ page }) => {
+  const pageErrors: string[] = [];
+  const consoleErrors: string[] = [];
+  const httpErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+  page.on("response", (response) => {
+    if (response.status() >= 400) {
+      httpErrors.push(`${response.status()} ${response.url()}`);
+    }
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Sản phẩm", exact: true }).click();
+  await expect(page).toHaveURL(/\/products(?:\?.*)?$/);
+
+  await page.getByLabel("Tìm sản phẩm").fill("Áo thun Relax");
+  await page.getByRole("button", { name: "Áp dụng bộ lọc" }).click();
+  const productLink = page.getByRole("link", { name: "Xem Áo thun Relax", exact: true });
+  await expect(productLink).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("Áo thun Relax");
+
+  await page.getByLabel("Danh mục").selectOption({ label: "— Áo thun" });
+  await page.getByLabel("Màu sắc").selectOption({ label: "Mực" });
+  await page.getByLabel("Kích cỡ").selectOption({ label: "M" });
+  await page.getByRole("button", { name: "Áp dụng bộ lọc" }).click();
+  await expect(productLink).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("category_id")).not.toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.get("color_id")).not.toBeNull();
+  await expect.poll(() => new URL(page.url()).searchParams.get("size_id")).not.toBeNull();
+  await productLink.click();
+  await expect(page).toHaveURL(/\/products\/ao-thun-relax$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Áo thun Relax" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Chọn màu Mực" }).click();
+  await page.getByRole("button", { name: "M", exact: true }).click();
+  await expect(page.getByText("TEE-INK-M", { exact: true })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Tạm hết hàng · 0 sản phẩm");
+  await expect(page.getByRole("button", { name: "Tạm hết hàng", exact: true })).toBeDisabled();
+  await expect(page.getByText(/360\.000/)).toBeVisible();
+  await expect(page.locator("main img").first()).toHaveAttribute("src", /ao-thun-relax-ink\.svg/);
+
+  await page.getByRole("button", { name: "Chọn màu Phấn" }).click();
+  await page.getByRole("button", { name: "M", exact: true }).click();
+  await expect(page.getByText("TEE-CHALK-M", { exact: true })).toBeVisible();
+  await expect(page.locator("main")).toContainText("Đang còn hàng · 8 sản phẩm");
+  await expect(page.getByText(/365\.000/)).toBeVisible();
+  await expect(page.locator("main img").first()).toHaveAttribute("src", /ao-thun-relax-chalk\.svg/);
+
+  expect(pageErrors).toEqual([]);
+  expect(consoleErrors).toEqual([]);
+  expect(httpErrors).toEqual([]);
+});
+
+test("storefront pages fit a mobile viewport and load their local images", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+  for (const path of ["/", "/products", "/products/ao-thun-relax"]) {
+    await page.goto(path);
+    const images = page.locator("main img:visible");
+    await expect.poll(() => images.count()).toBeGreaterThan(0);
+    const imageCount = await images.count();
+    expect(imageCount, `Expected at least one visible local image on ${path}`).toBeGreaterThan(0);
+    for (let index = 0; index < imageCount; index += 1) {
+      const image = images.nth(index);
+      await expect(image).toHaveAttribute("src", /^\/images\//);
+      await image.scrollIntoViewIfNeeded();
+      await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true);
+    }
+    const loadedImageCount = await images.evaluateAll((elements) =>
+      elements.filter((element) => {
+        const image = element as HTMLImageElement;
+        return image.complete && image.naturalWidth > 0;
+      }).length,
+    );
+    expect(loadedImageCount).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
