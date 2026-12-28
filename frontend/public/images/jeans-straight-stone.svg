@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Jeans Straight — màu stone</title>
+  <desc id="desc">Minh họa vector trang phục Jeans Straight, tông stone, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#E9D9BB" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#E9D9BB" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+
+    <path d="M124 72h272l-12 167 26 396q-63 22-121 1l-29-315-29 315q-58 21-121-1l26-396z" fill="#C9C1B3" stroke="#20211F" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#20211F" stroke-width="11" opacity=".075"/>
+
+      <path d="M124 72h272v72H124z" fill="#20211F" opacity=".1" stroke="#20211F" stroke-width="4"/>
+      <path d="M260 143v104m0 0q-22 23-8 50l-10 89m-83-188-45 67 69 54m154-121 45 67-69 54" fill="none" stroke="#20211F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M136 254 120 622m264-368 16 368M260 247l-31 367m31-367 31 367M132 625q58 22 116 0m-116-13q58 22 116 0m32 13q58 22 116 0m-116-13q58 22 116 0" fill="none" stroke="#20211F" stroke-width="2.4" stroke-dasharray="5 7" opacity=".65"/>
+      <path d="M158 75v48m52-48v48m101-48v48m52-48v48" stroke="#20211F" stroke-width="9"/>
+      <circle cx="260" cy="112" r="6" fill="#20211F"/>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>

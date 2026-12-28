@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Áo thun Relax — màu ink</title>
+  <desc id="desc">Minh họa vector trang phục Áo thun Relax, tông ink, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#E9D9BB" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#E9D9BB" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+
+    <path d="M160 118 225 58Q260 92 295 58l65 60 87 55 73 113-76 42-51-81v380q-133 37-266 0V247l-51 81-76-42 73-113z" fill="#20211F" stroke="#F3F0E8" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#F3F0E8" stroke-width="11" opacity=".075"/>
+
+      <path d="M225 60Q260 111 295 60" fill="none" stroke="#F3F0E8" stroke-width="9" stroke-linecap="round"/>
+      <path d="M148 261v352m224-352v352M153 620q107 27 214 0" fill="none" stroke="#F3F0E8" stroke-width="2.4" stroke-dasharray="5 8" opacity=".58"/>
+      <path d="M176 315q19 62 8 132m218-131q-17 60-8 127" fill="none" stroke="#F3F0E8" stroke-width="4" opacity=".2"/>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>

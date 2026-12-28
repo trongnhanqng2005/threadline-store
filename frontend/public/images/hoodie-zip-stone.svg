@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Hoodie Zip — màu stone</title>
+  <desc id="desc">Minh họa vector trang phục Hoodie Zip, tông stone, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#E9D9BB" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#E9D9BB" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+    <g><path d="M190 155q4-92 70-108 66 16 70 108l-44 48h-52z" fill="#C9C1B3" stroke="#20211F" stroke-width="7"/><path d="M214 145q46-47 92 0" fill="none" stroke="#20211F" stroke-width="4" opacity=".55"/></g>
+    <path d="M157 163 220 113Q260 155 300 113l63 50 94 58 63 108-79 43-44-82v328q-137 38-274 0V290l-44 82-79-43 63-108z" fill="#C9C1B3" stroke="#20211F" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#20211F" stroke-width="11" opacity=".075"/>
+
+      <path d="M260 160v445m-123-16q123 34 246 0" fill="none" stroke="#20211F" stroke-width="3" opacity=".55"/>
+      <path d="M174 422q86-29 172 0v108q-86 30-172 0z" fill="#20211F" opacity=".1" stroke="#20211F" stroke-width="4"/>
+      <path d="M153 296v310m214-310v310M160 617q100 27 200 0" fill="none" stroke="#20211F" stroke-width="2.5" stroke-dasharray="5 7" opacity=".65"/>
+      <path d="M243 174v126m34-126v126" fill="none" stroke="#20211F" stroke-width="1.8" opacity=".45"/>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>

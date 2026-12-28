@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Sơ mi Oxford — màu navy</title>
+  <desc id="desc">Minh họa vector trang phục Sơ mi Oxford, tông navy, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#E9D9BB" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#E9D9BB" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+
+    <path d="M159 119 224 59Q260 92 296 59l64 60 87 56 73 111-75 45-50-82v367q-135 37-270 0V249l-50 82-75-45 73-111z" fill="#24334F" stroke="#F3F0E8" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#F3F0E8" stroke-width="11" opacity=".075"/>
+
+      <path d="m224 60 36 47 36-47-16 84h-40z" fill="#F3F0E8" opacity=".2" stroke="#F3F0E8" stroke-width="3"/>
+      <path d="M260 143v463m-115-45v-93q0-10 10-10h65q10 0 10 10v111" fill="none" stroke="#F3F0E8" stroke-width="3"/>
+      <path d="M153 258v350m214-350v350M157 612q103 28 206 0" fill="none" stroke="#F3F0E8" stroke-width="2" stroke-dasharray="5 7" opacity=".58"/>
+      <g fill="#F3F0E8"><circle cx="260" cy="190" r="4.5"/><circle cx="260" cy="245" r="4.5"/><circle cx="260" cy="300" r="4.5"/><circle cx="260" cy="355" r="4.5"/><circle cx="260" cy="410" r="4.5"/><circle cx="260" cy="465" r="4.5"/></g>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>
