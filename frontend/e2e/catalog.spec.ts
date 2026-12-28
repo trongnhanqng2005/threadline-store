@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+test("desktop product detail keeps the main image larger than gallery thumbnails", async ({ page }) => {
+  await page.goto("/products/ao-thun-relax");
+  const mainImage = page.getByRole("img", { name: "Áo thun Relax, màu Mực" });
+  await expect(mainImage).toBeVisible();
+  await expect.poll(() => mainImage.evaluate((image) => image.getBoundingClientRect().width)).toBeGreaterThan(300);
+});
+
 test("guest discovers a product and checks its color and stock variants", async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];

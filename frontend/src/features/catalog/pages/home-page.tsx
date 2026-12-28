@@ -52,7 +52,7 @@ export function HomePage() {
         </div>
         <div className="relative mx-auto w-full max-w-2xl lg:max-w-none">
           <div className="absolute -left-3 -top-3 aspect-square w-[31%] bg-accent sm:-left-5 sm:-top-5" aria-hidden="true" />
-          <div className="relative aspect-[4/4.25] overflow-hidden bg-secondary sm:aspect-[4/4.1] lg:aspect-[1/1.04]">
+          <div className="relative aspect-[5/4] overflow-hidden bg-secondary">
             <img src="/images/hero-editorial.svg" alt="Minh họa bộ trang phục thường ngày của Threadline" className="size-full object-cover" width="1000" height="1050" fetchPriority="high" />
           </div>
           <div className="absolute -bottom-4 right-0 max-w-[15rem] bg-background px-4 py-3 shadow-sm sm:-bottom-5 sm:right-5 sm:px-5 sm:py-4">
@@ -114,7 +114,7 @@ export function HomePage() {
         </div>
         <div className="flex gap-4 border-b border-border-subtle py-6 sm:border-b-0 sm:border-r sm:px-5 sm:py-8 lg:px-8">
           <span className="grid size-11 shrink-0 place-items-center bg-secondary"><RotateCcw aria-hidden="true" className="size-5" /></span>
-          <div><h2 className="font-medium">Đổi size trong 7 ngày</h2><p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{settings?.return_policy || "Xem chính sách đổi trả tại thông tin cửa hàng."}</p></div>
+          <div><h2 className="font-medium">Đổi trả trong 7 ngày</h2><p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{settings?.return_policy || "Xem chính sách đổi trả tại thông tin cửa hàng."}</p></div>
         </div>
         <div className="flex gap-4 py-6 sm:px-5 sm:py-8 lg:px-8">
           <span className="grid size-11 shrink-0 place-items-center bg-secondary"><Truck aria-hidden="true" className="size-5" /></span>

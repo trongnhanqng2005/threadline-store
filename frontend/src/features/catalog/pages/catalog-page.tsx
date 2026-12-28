@@ -69,7 +69,7 @@ export function CatalogPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="grid gap-2 text-sm font-medium sm:col-span-2 lg:col-span-2">
               Tìm sản phẩm
-              <input name="q" type="search" defaultValue={filters.q} placeholder="Tên sản phẩm bạn đang tìm" className="min-h-12 w-full border border-input bg-background px-4 text-base font-normal placeholder:text-muted-foreground/80" />
+              <input name="q" type="search" defaultValue={filters.q} placeholder="Tên sản phẩm bạn đang tìm" className="min-h-12 w-full border border-input bg-background px-4 text-base font-normal placeholder:text-muted-foreground" />
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Danh mục
@@ -94,11 +94,11 @@ export function CatalogPage() {
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Giá từ (₫)
-              <input name="min_price" type="number" min="0" step="10000" inputMode="numeric" defaultValue={filters.min_price} placeholder="0" className="min-h-12 w-full border border-input bg-background px-3 text-base font-normal placeholder:text-muted-foreground/80" />
+              <input name="min_price" type="number" min="0" step="10000" inputMode="numeric" defaultValue={filters.min_price} placeholder="0" className="min-h-12 w-full border border-input bg-background px-3 text-base font-normal placeholder:text-muted-foreground" />
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Giá đến (₫)
-              <input name="max_price" type="number" min="0" step="10000" inputMode="numeric" defaultValue={filters.max_price} placeholder="Không giới hạn" className="min-h-12 w-full border border-input bg-background px-3 text-base font-normal placeholder:text-muted-foreground/80" />
+              <input name="max_price" type="number" min="0" step="10000" inputMode="numeric" defaultValue={filters.max_price} placeholder="Không giới hạn" className="min-h-12 w-full border border-input bg-background px-3 text-base font-normal placeholder:text-muted-foreground" />
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Sắp xếp theo

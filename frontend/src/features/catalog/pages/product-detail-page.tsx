@@ -84,7 +84,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         </nav>
 
         <div className="grid items-start gap-8 lg:grid-cols-[1.12fr_0.88fr] lg:gap-14 xl:gap-20">
-          <section aria-label={`Ảnh ${product.name}`} className="grid gap-3 sm:grid-cols-[76px_1fr] sm:gap-4">
+          <section aria-label={`Ảnh ${product.name}`} className={`grid gap-3 sm:gap-4 ${gallery.length > 1 ? "sm:grid-cols-[76px_1fr]" : "grid-cols-1"}`}>
             {gallery.length > 1 ? (
               <div className="order-2 flex gap-3 overflow-x-auto sm:order-1 sm:flex-col sm:overflow-visible">
                 {gallery.map((image, index) => (

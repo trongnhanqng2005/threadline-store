@@ -29,13 +29,13 @@ export function ProductCard({ product }: { product: ProductSummary }) {
             <ArrowRight className="size-4" />
           </span>
         </div>
-        <div className="flex items-start justify-between gap-3 pt-4">
-          <h3 className="min-w-0 text-base font-medium leading-snug group-hover:underline group-hover:underline-offset-4">
-            {product.name}
-          </h3>
-          <p className="shrink-0 pt-0.5 text-sm font-medium tabular-nums">{formatVnd(Number(product.price_min))}</p>
+        <div className="pt-4">
+          <h3 className="text-base font-medium leading-snug group-hover:underline group-hover:underline-offset-4">{product.name}</h3>
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm tabular-nums">
+            <span className="text-muted-foreground">Giá từ</span>
+            <span className="font-medium">{formatVnd(Number(product.price_min))}</span>
+          </p>
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">Giá từ</p>
       </a>
     </article>
   );
