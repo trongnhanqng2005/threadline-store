@@ -5,7 +5,7 @@ import { getCategories, getColors, getProducts, getSizes } from "@/features/cata
 import { CatalogMessage, ProductGrid, ProductGridSkeleton } from "@/features/catalog/components/catalog-ui";
 import type { Category, ProductFilters } from "@/types/api";
 
-const pageSize = 12;
+const pageSize = 8;
 
 function flattenCategories(categories: Category[]): Category[] {
   return categories.flatMap((category) => [category, ...(category.children ? flattenCategories(category.children) : [])]);

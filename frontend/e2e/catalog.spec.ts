@@ -7,6 +7,44 @@ test("desktop product detail keeps the main image larger than gallery thumbnails
   await expect.poll(() => mainImage.evaluate((image) => image.getBoundingClientRect().width)).toBeGreaterThan(300);
 });
 
+test("catalog pagination keeps limit and returns to the first eight products", async ({ page }) => {
+  await page.goto("/products?limit=8");
+  const productLinks = page.getByRole("main").getByRole("link", { name: /^Xem / });
+  await expect(productLinks).toHaveCount(8);
+  await expect(page.getByRole("status")).toContainText("10 sản phẩm");
+  await expect(page.getByRole("navigation", { name: "Phân trang sản phẩm" })).toContainText("Trang 1 / 2");
+  await expect.poll(() => new URL(page.url()).searchParams.get("limit")).toBe("8");
+
+  const firstPageHrefs = await productLinks.evaluateAll((links) =>
+    links.map((link) => (link as HTMLAnchorElement).getAttribute("href"))
+      .filter((href): href is string => href !== null),
+  );
+  expect(firstPageHrefs).toHaveLength(8);
+
+  await page.getByRole("link", { name: "Tiếp", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("page")).toBe("2");
+  await expect.poll(() => new URL(page.url()).searchParams.get("limit")).toBe("8");
+  await expect(productLinks).toHaveCount(2);
+  await expect(page.getByRole("navigation", { name: "Phân trang sản phẩm" })).toContainText("Trang 2 / 2");
+  const secondPageHrefs = await productLinks.evaluateAll((links) =>
+    links.map((link) => (link as HTMLAnchorElement).getAttribute("href"))
+      .filter((href): href is string => href !== null),
+  );
+  expect(secondPageHrefs).toHaveLength(2);
+  expect(secondPageHrefs.filter((href) => firstPageHrefs.includes(href))).toEqual([]);
+
+  await page.getByRole("link", { name: "Trước", exact: true }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("page")).toBe("1");
+  await expect.poll(() => new URL(page.url()).searchParams.get("limit")).toBe("8");
+  await expect(productLinks).toHaveCount(8);
+  await expect(page.getByRole("navigation", { name: "Phân trang sản phẩm" })).toContainText("Trang 1 / 2");
+  const returnedPageHrefs = await productLinks.evaluateAll((links) =>
+    links.map((link) => (link as HTMLAnchorElement).getAttribute("href"))
+      .filter((href): href is string => href !== null),
+  );
+  expect(returnedPageHrefs).toEqual(firstPageHrefs);
+});
+
 test("guest discovers a product and checks its color and stock variants", async ({ page }) => {
   const pageErrors: string[] = [];
   const consoleErrors: string[] = [];
