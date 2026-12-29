@@ -1,0 +1,128 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  catalog-quality-gates:
+    name: PHP, MySQL, build and Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: threadline_test
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_ROOT_HOST: '%'
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: threadline_test
+      DB_USERNAME: root
+      DB_PASSWORD: ci-root-password
+      MYSQL_PWD: ci-root-password
+      HEALTH_TEST_BASE_URL: http://127.0.0.1:18080
+      COMPOSER_HOME: ${{ github.workspace }}/.artifacts/composer-home
+      COMPOSER_CACHE_DIR: ${{ github.workspace }}/.artifacts/composer-cache
+      npm_config_cache: ${{ github.workspace }}/.artifacts/npm-cache
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.artifacts/playwright-browsers
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Create CI artifact and cache directories
+        run: mkdir -p .artifacts/ci .artifacts/composer-home .artifacts/composer-cache .artifacts/npm-cache .artifacts/playwright-browsers
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, pdo_mysql
+          tools: composer:v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.12.0'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install MySQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes default-mysql-client
+
+      - name: Install backend dependencies
+        run: composer --working-dir=backend install --no-interaction --prefer-dist --no-progress
+
+      - name: Lint PHP files
+        run: find backend -type f -name '*.php' -not -path 'backend/vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend ci
+
+      - name: Install Playwright Chromium
+        run: npm --prefix frontend exec -- playwright install --with-deps chromium
+
+      - name: Apply schema and demo seed
+        run: |
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/001_init_schema.sql
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/002_seed_demo_data.sql
+
+      - name: Run integration tests, build and E2E
+        run: |
+          set -euo pipefail
+          php -S 127.0.0.1:18080 -t backend/public backend/public/index.php > .artifacts/ci/backend-server.log 2>&1 &
+          backend_pid=$!
+          cleanup() {
+            kill "$backend_pid" 2>/dev/null || true
+            wait "$backend_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent "$HEALTH_TEST_BASE_URL/api/v1/health" >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            cat .artifacts/ci/backend-server.log
+            exit 1
+          fi
+
+          composer --working-dir=backend test:integration
+          npm --prefix frontend run build
+          npm --prefix frontend run test:e2e
+
+      - name: Upload Playwright report and CI logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-failure-report
+          path: |
+            .artifacts/ci/
+            .artifacts/playwright/
+          if-no-files-found: ignore

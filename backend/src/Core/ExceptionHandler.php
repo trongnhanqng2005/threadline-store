@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Core\Exception\ValidationException;
 use App\Core\Http\JsonResponse;
 use PDOException;
 use Throwable;
@@ -12,6 +13,11 @@ final class ExceptionHandler
 {
     public static function respond(Throwable $exception): void
     {
+        if ($exception instanceof ValidationException) {
+            JsonResponse::validationError($exception->fields)->send();
+            return;
+        }
+
         if ($exception instanceof PDOException) {
             error_log('Threadline Store: database operation failed.');
             self::databaseUnavailable()->send();

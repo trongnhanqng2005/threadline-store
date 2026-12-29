@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Chinos — màu olive</title>
+  <desc id="desc">Minh họa vector trang phục Chinos, tông olive, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#9AB3C6" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#9AB3C6" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+
+    <path d="M117 76h286l-18 168 27 391q-66 22-124 0l-28-304-28 304q-58 22-124 0l27-391z" fill="#596451" stroke="#F3F0E8" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#F3F0E8" stroke-width="11" opacity=".075"/>
+
+      <path d="M117 76h286v70H117z" fill="#F3F0E8" opacity=".09" stroke="#F3F0E8" stroke-width="4"/>
+      <path d="m142 248 65 52-40 61-50-51m241-62-65 52 40 61 50-51M260 145v189m-10-189 10 104 10-104" fill="none" stroke="#F3F0E8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M132 256 120 626m268-370 12 370m-140-304-28 302m28-302 28 302M121 633q62 20 123 0m-123-12q62 20 123 0m32 12q61 20 123 0m-123-12q61 20 123 0" fill="none" stroke="#F3F0E8" stroke-width="2.5" stroke-dasharray="5 7" opacity=".66"/>
+      <path d="M151 79v44m55-44v44m108-44v44m55-44v44" stroke="#F3F0E8" stroke-width="8"/>
+      <circle cx="260" cy="110" r="6" fill="#F3F0E8"/>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>

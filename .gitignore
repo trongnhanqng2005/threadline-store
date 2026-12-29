@@ -18,6 +18,7 @@ playwright-report/
 
 # Project-local caches and generated artifacts
 /.artifacts/
+__pycache__/
 
 # Windows and Laragon artifacts
 Thumbs.db

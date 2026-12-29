@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Short Twill — màu chalk</title>
+  <desc id="desc">Minh họa vector trang phục Short Twill, tông chalk, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#9AB3C6" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#9AB3C6" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+
+    <path d="M109 82h302l-18 148 31 228q-86 24-164 2l-20-153-20 153q-78 22-164-2l31-228z" fill="#F3F0E8" stroke="#20211F" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#20211F" stroke-width="11" opacity=".075"/>
+
+      <path d="M109 82h302v65H109z" fill="#20211F" opacity=".1" stroke="#20211F" stroke-width="4"/>
+      <path d="M260 147v160m-14-160 14 83 14-83m-154 98 65 44-38 57-54-39m252-62-65 44 38 57 54-39" fill="none" stroke="#20211F" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M114 460q72 23 145 0m-145-13q72 23 145 0m137 13q73 23 145 0m-145-13q73 23 145 0" fill="none" stroke="#20211F" stroke-width="2.5" stroke-dasharray="5 7" opacity=".66"/>
+      <path d="M141 85v39m58-39v39m202-39v39m-58-39v39" stroke="#20211F" stroke-width="8"/>
+      <circle cx="260" cy="115" r="6" fill="#20211F"/>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>

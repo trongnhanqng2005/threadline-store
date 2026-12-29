@@ -10,6 +10,7 @@ final readonly class Request
         public string $method,
         public string $path,
         private array $headers,
+        public array $query = [],
     ) {
     }
 
@@ -26,6 +27,7 @@ final readonly class Request
             strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0],
             $headers,
+            $_GET,
         );
     }
 

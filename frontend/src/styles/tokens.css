@@ -1,26 +1,88 @@
 :root {
-  --threadline-paper: #f6f4ee;
-  --threadline-surface: #fffdfa;
-  --threadline-ink: #252b24;
-  --threadline-stone: #eeece3;
-  --threadline-seam: #d6d2c4;
-  --threadline-olive: #42523f;
-  --threadline-green: #256143;
-  --threadline-rust: #9a372e;
-  --threadline-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --threadline-display: Georgia, "Times New Roman", serif;
+  /* Primitive palette */
+  --color-white: #ffffff;
+  --color-stone-50: #f5f5f3;
+  --color-ink-900: #111111;
+  --color-ink-600: #595959;
+  --color-control: #6b6b6b;
+  --color-hairline: #d6d6d2;
+  --color-danger: #b42318;
 
-  --background: var(--threadline-paper);
-  --foreground: var(--threadline-ink);
-  --card: var(--threadline-surface);
-  --card-foreground: var(--threadline-ink);
-  --muted: var(--threadline-stone);
-  --muted-foreground: var(--threadline-olive);
-  --border: var(--threadline-seam);
-  --primary: var(--threadline-olive);
-  --primary-foreground: var(--threadline-paper);
-  --ring: var(--threadline-olive);
-  --success: var(--threadline-green);
-  --destructive: var(--threadline-rust);
-  --radius: 0.75rem;
+  /* Semantic palette */
+  --background: var(--color-white);
+  --foreground: var(--color-ink-900);
+  --card: var(--color-white);
+  --card-foreground: var(--color-ink-900);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-ink-900);
+  --primary: var(--color-ink-900);
+  --primary-foreground: var(--color-white);
+  --secondary: var(--color-stone-50);
+  --secondary-foreground: var(--color-ink-900);
+  --muted: var(--color-stone-50);
+  --muted-foreground: var(--color-ink-600);
+  --accent: var(--color-stone-50);
+  --accent-foreground: var(--color-ink-900);
+  --border: var(--color-control);
+  --border-subtle: var(--color-hairline);
+  --input: var(--color-control);
+  --ring: var(--color-ink-900);
+  --success: var(--color-ink-900);
+  --warning: var(--color-ink-900);
+  --destructive: var(--color-danger);
+  --destructive-foreground: var(--color-white);
+
+  /* The bundled display font includes Vietnamese letters and combining marks. */
+  --threadline-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --threadline-display: "Lora", "Times New Roman", serif;
+  --type-xs: 0.75rem;
+  --type-sm: 0.875rem;
+  --type-base: 1rem;
+  --type-lg: 1.125rem;
+  --type-xl: 1.375rem;
+  --type-2xl: 1.75rem;
+  --type-3xl: clamp(2rem, 4vw, 3.5rem);
+  --type-display: clamp(2rem, 4vw, 3.5rem);
+  --type-hero: clamp(3.25rem, 8vw, 6.5rem);
+  --leading-display: 1.04;
+  --leading-heading: 1.14;
+  --leading-body: 1.5;
+  --leading-caption: 1.4;
+  --tracking-display: -0.045em;
+  --tracking-label: 0.1em;
+
+  /* 4px spacing scale and shared storefront geometry. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-24: 6rem;
+  --section-space: clamp(3.5rem, 7vw, 6rem);
+  --page-gutter: clamp(1.25rem, 4vw, 3rem);
+  --content-width: 90rem;
+
+  /* Shape and motion stay quiet and flat. */
+  --threadline-radius-sm: 0.125rem;
+  --threadline-radius-md: 0.125rem;
+  --threadline-radius-lg: 0.125rem;
+  --radius-pill: 999px;
+  --radius: var(--threadline-radius-sm);
+  --shadow-sm: none;
+  --shadow-md: none;
+  --motion-fast: 150ms;
+  --motion-standard: 200ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Reusable component values. */
+  --button-primary-bg: var(--primary);
+  --button-primary-fg: var(--primary-foreground);
+  --button-primary-hover-bg: var(--color-ink-600);
+  --product-image-ratio: 3 / 4;
+  --swatch-size: 2.75rem;
+  --skeleton-base: var(--color-stone-50);
+  --skeleton-highlight: var(--color-white);
 }

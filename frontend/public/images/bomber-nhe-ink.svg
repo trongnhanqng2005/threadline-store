@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" role="img" aria-labelledby="title desc">
+  <title id="title">Bomber nhẹ — màu ink</title>
+  <desc id="desc">Minh họa vector trang phục Bomber nhẹ, tông ink, với đường may và chi tiết cấu trúc.</desc>
+  <defs>
+    <filter id="soft-shadow" x="-30%" y="-30%" width="160%" height="180%"><feGaussianBlur stdDeviation="13"/></filter>
+  </defs>
+  <rect width="800" height="1000" fill="#F3F0E8"/>
+  <path d="M0 705Q212 626 414 716t386-4v288H0z" fill="#E9D9BB" opacity=".23"/>
+  <ellipse cx="434" cy="444" rx="263" ry="304" fill="#E9D9BB" opacity=".24"/>
+  <path d="M573 106h96v670h-96z" fill="#C9C1B3" opacity=".14"/>
+  <circle cx="615" cy="218" r="94" fill="none" stroke="#C9C1B3" stroke-width="2" opacity=".55"/>
+  <path d="M74 812h652" stroke="#596451" stroke-width="2" opacity=".18"/>
+  <ellipse cx="400" cy="837" rx="180" ry="28" fill="#20211F" opacity=".14" filter="url(#soft-shadow)"/>
+  <g transform="translate(140 126)">
+
+
+    <path d="M166 128 222 75Q260 104 298 75l56 53 83 48 73 113-76 43-50-79v337q-124 34-248 0V253l-50 79-76-43 73-113z" fill="#20211F" stroke="#F3F0E8" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M184 188q-24 118-13 248m189-248q24 118 13 248" fill="none" stroke="#F3F0E8" stroke-width="11" opacity=".075"/>
+
+      <path d="M222 76q38 37 76 0l-16 50h-44z" fill="#F3F0E8" opacity=".18" stroke="#F3F0E8" stroke-width="3"/>
+      <path d="M260 127v470m-116-13q116 28 232 0" fill="none" stroke="#F3F0E8" stroke-width="3"/>
+      <path d="m160 322 70 28-18 81-72-25zm200 0-70 28 18 81 72-25z" fill="#F3F0E8" opacity=".12" stroke="#F3F0E8" stroke-width="3"/>
+      <path d="M148 256v345m224-345v345M151 610q109 31 218 0M169 135l-22-20m204 20 22-20" fill="none" stroke="#F3F0E8" stroke-width="2.5" stroke-dasharray="5 7" opacity=".68"/>
+      <g fill="#F3F0E8"><circle cx="260" cy="171" r="4"/><circle cx="260" cy="220" r="4"/><circle cx="260" cy="269" r="4"/><circle cx="260" cy="318" r="4"/></g>
+
+
+  </g>
+  <path d="M74 112v68m0-68h72M726 820v68m0-68h-72" fill="none" stroke="#20211F" stroke-width="2" opacity=".24"/>
+</svg>

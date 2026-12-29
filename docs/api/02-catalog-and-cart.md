@@ -1,6 +1,6 @@
 # Catalog & Cart API
 
-Public catalog excludes products not `active` and categories not active. Variant price/stock is authoritative from API and revalidated at checkout.
+Public catalog excludes products not `active` and categories not active. A product query by a parent `category_id` includes products in all active descendants. Variant price/stock is authoritative from API and revalidated at checkout.
 
 Cột Success chứa JSON envelope đầy đủ; dữ liệu mô tả là ví dụ contract.
 
@@ -16,14 +16,19 @@ Cột Success chứa JSON envelope đầy đủ; dữ liệu mô tả là ví d�
 | `FR-CUS-04` | `PATCH /api/v1/me/cart/items/{item_id}` | Bearer / Customer | JSON `{ "quantity":2 }` | `200` `{"success":true,"data":{"id":"88","variant_id":"901","quantity":2},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 NOT_FOUND`; `409 OUT_OF_STOCK`; `422 VALIDATION_ERROR` |
 | `FR-CUS-04` | `DELETE /api/v1/me/cart/items/{item_id}` | Bearer / Customer | Path `item_id` | `200` `{"success":true,"data":{"deleted":true},"error":null,"meta":{}}` | `401 UNAUTHENTICATED`; `404 NOT_FOUND` |
 | `FR-CUS-04` | `PUT /api/v1/me/cart/sync` | Bearer / Customer | JSON `{ "items":[{"variant_id":"901","quantity":1},{"variant_id":"902","quantity":2}] }`; merge guest items into server cart by variant | `200` `{"success":true,"data":{"id":"77","items":[{"variant_id":"901","quantity":1},{"variant_id":"902","quantity":2}],"warnings":[]},"error":null,"meta":{}}`; returned cart is canonical server state | `401 UNAUTHENTICATED`; `404 VARIANT_NOT_FOUND`; `409 OUT_OF_STOCK`; `422 VALIDATION_ERROR` |
-| `FR-CUS-10` | `GET /api/v1/storefront/settings` | Public / Guest, Customer | Không có | `200` `{"success":true,"data":{"store_phone":"...","store_email":"...","shipping_flat_fee":"30000.00","return_policy":"..."},"error":null,"meta":{}}`; only approved public keys from `store_settings` | `500 INTERNAL_ERROR` |
+| `FR-CUS-02` | `GET /api/v1/products/slug/{slug}` | Public / Guest, Customer | Path `slug` | Same detail response as `GET /api/v1/products/{product_id}` | `404 NOT_FOUND`; `422 VALIDATION_ERROR` |
+| `FR-CUS-10` | `GET /api/v1/storefront/settings` | Public / Guest, Customer | Không có | `200` `{"success":true,"data":{"store_name":"Threadline Store","store_phone":"...","store_email":"...","store_address":"...","shipping_flat_fee":"30000.00","return_policy":"..."},"error":null,"meta":{}}`; chỉ trả sáu key public đã duyệt từ `store_settings` | `500 INTERNAL_ERROR` |
 
 ## Catalog contract
 
-- Product detail includes active variants and `product_images`; image with `color_id:null` is shared image, non-null `color_id` is color-specific.
-- Sort/filter keys are allowlisted. `price` filter/sort applies to variants; response `price_min`/`price_max` is derived, not stored on `products`.
-- Public product status is only `active`; `draft` and `inactive` are not returned. `product_variants.is_active` and `stock_quantity` determine purchase availability.
-- `search q` uses the indexed `products.name` behavior supported by current schema; full-text/search engine is not promised.
+- `GET /api/v1/products/slug/{slug}` is the public deep-link lookup and returns the same detail shape/visibility behavior as the ID lookup. Unknown or non-public slug returns the standard 404 envelope.
+- Product detail includes active variants, including variants with `stock_quantity = 0`, and `product_images`; image with `color_id:null` is shared image, non-null `color_id` is color-specific. Each color represented by a variant must have at least one image with that `color_id`.
+- Sort/filter keys are allowlisted. `price` filter applies to variant price; response `price_min`/`price_max` is derived, not stored on `products`. `sort_by=price` sorts by `price_min`, with `id ASC` as the tie-breaker in either sort direction.
+- When `color_id` and `size_id` are both present, both predicates match the same `product_variants` row; matches from separate variants do not combine.
+- For a parent `category_id`, product search/list includes products assigned to that category or any active descendant category.
+- `GET /api/v1/storefront/settings` exposes exactly `store_name`, `store_phone`, `store_email`, `store_address`, `shipping_flat_fee`, and `return_policy` from `store_settings`.
+- The list and pagination count require an active category and at least one active variant. Public product status is only `active`; `draft` and `inactive` are not returned. `product_variants.is_active` and `stock_quantity` determine purchase availability.
+- `search q` matches a literal substring of `products.name`. A leading wildcard can require a scan even with the existing name index.
 
 ## Cart contract
 

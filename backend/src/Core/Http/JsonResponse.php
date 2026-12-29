@@ -12,12 +12,26 @@ final readonly class JsonResponse
     {
     }
 
-    public static function success(array $data): self
+    public static function success(array $data, array $meta = []): self
     {
         return new self(200, [
             'success' => true,
             'data' => $data,
             'error' => null,
+            'meta' => $meta === [] ? new stdClass() : $meta,
+        ]);
+    }
+
+    public static function validationError(array $fields): self
+    {
+        return new self(422, [
+            'success' => false,
+            'data' => null,
+            'error' => [
+                'code' => 'VALIDATION_ERROR',
+                'message' => 'Dữ liệu truy vấn chưa hợp lệ.',
+                'details' => ['fields' => $fields],
+            ],
             'meta' => new stdClass(),
         ]);
     }
