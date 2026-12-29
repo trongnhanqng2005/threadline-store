@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Core\Security\TokenService;
+use App\Core\Database\Database;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\TestDatabaseGuard;
 
@@ -25,6 +26,16 @@ final class AdminOrdersApiTest extends TestCase
         }
     }
 
+    public function testApplicationPdoUsesBusinessTimezone(): void
+    {
+        TestDatabaseGuard::connect();
+        $database = new Database(require dirname(__DIR__, 2) . '/config/database.php');
+        $pdo = $database->connection();
+
+        self::assertSame(TestDatabaseGuard::DATABASE, $pdo->query('SELECT DATABASE()')->fetchColumn());
+        self::assertSame('+07:00', $pdo->query('SELECT @@session.time_zone')->fetchColumn());
+    }
+
     public function testOrderFiltersSnapshotDeliveryHistoryAndCodEligibility(): void
     {
         $admin = $this->adminHeaders();
@@ -32,6 +43,7 @@ final class AdminOrdersApiTest extends TestCase
         $id = $order['id'];
         try {
             $orderDate = substr((string) $order['created_at'], 0, 10);
+            self::assertSame(str_replace('-', '', $orderDate), substr($order['order_code'], 4, 8));
             $listed = $this->request('/api/v1/admin/orders?q=' . rawurlencode($order['order_code']) . '&order_status=pending&payment_status=unpaid&from=' . $orderDate . '&to=' . $orderDate . '&page=1&limit=10', 'GET', null, $admin);
             self::assertSame(200, $listed['status'], $listed['body']);
             self::assertSame($id, $listed['json']['data'][0]['id']);
@@ -170,6 +182,9 @@ final class AdminOrdersApiTest extends TestCase
         try {
             $customer = $this->registerUser($suffix);
             $headers = $this->bearer($customer['access_token']);
+            $customerCreatedAt = new DateTimeImmutable((string) $customer['user']['created_at']);
+            self::assertSame('+07:00', $customerCreatedAt->format('P'));
+            self::assertEqualsWithDelta(time(), $customerCreatedAt->getTimestamp(), 5);
             $recipientPhone = (string) $customer['user']['phone'];
             $address = $this->request('/api/v1/me/addresses', 'POST', [
                 'recipient_name' => 'COD Snapshot', 'recipient_phone' => $recipientPhone,

@@ -197,7 +197,8 @@ final readonly class CheckoutRepository
             [$address['street_address'], $address['ward'], $address['district'], $address['province']],
             static fn (?string $part): bool => $part !== null && $part !== '',
         );
-        $code = 'ORD-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(8)));
+        $businessDate = (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Ho_Chi_Minh')))->format('Ymd');
+        $code = 'ORD-' . $businessDate . '-' . strtoupper(bin2hex(random_bytes(8)));
         $order = $this->pdo->prepare(
             'INSERT INTO orders
              (order_code, user_id, recipient_name, recipient_phone, shipping_address, subtotal_amount,

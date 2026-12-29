@@ -84,7 +84,7 @@ Lỗi dùng cùng keys: `success: false`, `data: null`, `error: { "code": "...",
 
 ### Database
 
-- `Database` tạo PDO connection từ env và cung cấp transaction helper; Repository không tự tạo connection.
+- `Database` tạo PDO connection từ env, đặt MySQL session `time_zone` thành `+07:00` theo business timezone `Asia/Ho_Chi_Minh`, và cung cấp transaction helper; Repository không tự tạo connection.
 - Thiết lập tối thiểu: exception mode, associative fetch và `PDO::ATTR_EMULATE_PREPARES => false`.
 - Charset là `utf8mb4`; mọi query có user input dùng bind parameters. Dynamic identifier/order phải lấy từ allowlist, vì placeholder không bind được tên cột.
 - `Database::transaction()` đảm bảo commit/rollback một lần. Service sở hữu boundary cho checkout/hủy theo BR-04/BR-07.

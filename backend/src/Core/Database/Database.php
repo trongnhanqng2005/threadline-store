@@ -17,7 +17,11 @@ final class Database
 
     public function connection(): PDO
     {
-        return $this->connection ??= new PDO(
+        if ($this->connection !== null) {
+            return $this->connection;
+        }
+
+        $connection = new PDO(
             sprintf(
                 'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
                 $this->config['host'],
@@ -32,5 +36,8 @@ final class Database
                 PDO::ATTR_EMULATE_PREPARES => false,
             ],
         );
+        $connection->exec("SET SESSION time_zone = '+07:00'");
+
+        return $this->connection = $connection;
     }
 }
