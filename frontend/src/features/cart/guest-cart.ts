@@ -152,8 +152,8 @@ function readPendingCartSyncs(): Array<{ userId: string; snapshot: GuestCartLine
     const stored = window.localStorage.getItem(pendingCartSyncStorageKey);
     if (!stored) return [];
     const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((operation): operation is { userId: string; snapshot: GuestCartLine[]; key: string } =>
+    const operations = Array.isArray(parsed) ? parsed : [parsed];
+    return operations.filter((operation): operation is { userId: string; snapshot: GuestCartLine[]; key: string } =>
       !!operation && typeof operation === "object"
       && "userId" in operation && typeof operation.userId === "string"
       && "snapshot" in operation && Array.isArray(operation.snapshot)
