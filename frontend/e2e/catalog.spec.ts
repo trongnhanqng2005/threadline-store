@@ -70,7 +70,7 @@ test("guest discovers a product and checks its color and stock variants", async 
   await expect(productLink).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("Áo thun Relax");
 
-  await page.getByLabel("Danh mục").selectOption({ label: "— Áo thun" });
+  await page.getByRole("main").getByLabel("Danh mục").selectOption({ label: "— Áo thun" });
   await page.getByLabel("Màu sắc").selectOption({ label: "Mực" });
   await page.getByLabel("Kích cỡ").selectOption({ label: "M" });
   await page.getByRole("button", { name: "Áp dụng bộ lọc" }).click();
@@ -88,14 +88,14 @@ test("guest discovers a product and checks its color and stock variants", async 
   await expect(page.locator("main")).toContainText("Tạm hết hàng · 0 sản phẩm");
   await expect(page.getByRole("button", { name: "Tạm hết hàng", exact: true })).toBeDisabled();
   await expect(page.getByText(/360\.000/)).toBeVisible();
-  await expect(page.locator("main img").first()).toHaveAttribute("src", /ao-thun-relax-ink\.svg/);
+  await expect(page.locator("main img").first()).toHaveAttribute("src", /ao-thun-relax-ink\.webp/);
 
   await page.getByRole("button", { name: "Chọn màu Phấn" }).click();
   await page.getByRole("button", { name: "M", exact: true }).click();
   await expect(page.getByText("TEE-CHALK-M", { exact: true })).toBeVisible();
   await expect(page.locator("main")).toContainText("Đang còn hàng · 8 sản phẩm");
   await expect(page.getByText(/365\.000/)).toBeVisible();
-  await expect(page.locator("main img").first()).toHaveAttribute("src", /ao-thun-relax-chalk\.svg/);
+  await expect(page.locator("main img").first()).toHaveAttribute("src", /ao-thun-relax-chalk\.webp/);
 
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
@@ -103,7 +103,7 @@ test("guest discovers a product and checks its color and stock variants", async 
 });
 
 test("storefront pages fit a mobile viewport and load their local images", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 375, height: 844 });
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 

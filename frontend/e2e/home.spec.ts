@@ -57,6 +57,7 @@ test("home renders catalog and store settings from the public API", async ({ pag
   const firstProduct = productsEnvelope.data[0] as { name: string; slug: string };
   await expect(page.getByRole("link", { name: `Xem ${firstProduct.name}`, exact: true })).toBeVisible();
   await expect(page.getByText(settingsEnvelope.data.store_name, { exact: true }).first()).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Khám phá sản phẩm", exact: true }).click({ trial: true });
   expect(pageErrors).toEqual([]);
   expect(consoleErrors).toEqual([]);
   expect(httpErrors).toEqual([]);

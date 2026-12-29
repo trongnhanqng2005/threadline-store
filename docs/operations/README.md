@@ -23,7 +23,7 @@ mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_test -e "source database/migrations/002_seed_demo_data.sql"
 ```
 
-Chỉ chạy [seed 002](../../database/migrations/002_seed_demo_data.sql) trên database demo hoặc kiểm thử riêng. Có thể chạy lại 002 để nạp lại dữ liệu mẫu mà không tạo bản ghi trùng. Seed gồm 10 sản phẩm, ảnh SVG theo màu và biến thể hết hàng `TEE-INK-M`. Hai tài khoản `admin@threadline.local` và `customer@threadline.local` dùng mật khẩu demo `ThreadlineDemo!2026`. Chưa có chức năng đăng nhập. Không nạp seed lên production.
+Chỉ chạy [seed 002](../../database/migrations/002_seed_demo_data.sql) trên database demo hoặc kiểm thử riêng. Có thể chạy lại 002 để nạp lại dữ liệu mẫu mà không tạo bản ghi trùng. Seed gồm 10 sản phẩm, ảnh WebP theo màu và biến thể hết hàng `TEE-INK-M`. Khi chạy lại, seed nâng cấp URL SVG gốc của ảnh demo sang WebP; URL ảnh tùy chỉnh và ảnh khác được giữ nguyên. Các upsert sản phẩm/biến thể vẫn áp dụng lại giá trị demo như trước. Hai tài khoản `admin@threadline.local` và `customer@threadline.local` dùng mật khẩu demo `ThreadlineDemo!2026`. Chưa có chức năng đăng nhập. Không nạp seed lên production.
 
 Chép `backend/.env.example` thành `backend/.env` và điền `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` và `DB_PASSWORD` bằng thông tin của database local. Dùng tài khoản ứng dụng riêng với quyền tối thiểu. PHPUnit dùng cùng cấu hình DB để xác minh kết nối PDO. Trong một terminal, chạy từ gốc dự án:
 

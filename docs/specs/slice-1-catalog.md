@@ -39,7 +39,7 @@ Khách có thể khám phá sản phẩm quần áo từ trang chủ, lọc cata
 - Tạo danh mục cha-con cho quần áo; màu có mã hex hợp lệ; size có thứ tự hiển thị phù hợp. Tạo **10 sản phẩm** quần áo hiện đại thuộc các nhóm áo, quần và váy.
 - Danh sách demo: Áo thun Relax, Sơ mi Oxford, Polo dệt kim, Hoodie Zip, Bomber nhẹ, Jeans Straight, Chinos, Short Twill, Váy Midi và Cardigan Crop. Danh mục cha-con nhóm theo loại hàng tương ứng.
 - Mỗi sản phẩm có variant theo màu/size, SKU duy nhất, giá và trạng thái hoạt động hợp lệ. Tập dữ liệu phải có variant còn hàng và ít nhất một variant hoạt động với `stock_quantity = 0`; các tổ hợp `(product_id, color_id, size_id)` không trùng.
-- Mỗi sản phẩm có asset ảnh cục bộ; mỗi màu có variant phải có ít nhất một ảnh riêng với `color_id` tương ứng. Ảnh chung dùng `color_id = null` là tùy chọn, không thay ảnh theo màu. Các URL phải tải được khi demo offline/CI.
+- Mỗi sản phẩm có asset WebP cục bộ; mỗi màu có variant phải có ít nhất một ảnh riêng với `color_id` tương ứng. Ảnh chung dùng `color_id = null` là tùy chọn, không thay ảnh theo màu. Các URL phải tải được khi demo offline/CI. Seed 002 chỉ nâng cấp URL SVG gốc đã biết sang WebP và giữ nguyên URL ảnh tùy chỉnh.
 
 ### API công khai
 
@@ -121,7 +121,7 @@ Kiểm thử được viết và chạy trong các bước triển khai theo ti�
 ## Tiêu chí nghiệm thu
 
 1. Seed demo chạy sau migration 001, chạy lại không tạo bản ghi trùng; có role ba loại, tài khoản admin/customer, settings public, category cha-con, màu, size và 8–12 sản phẩm. Có variant bán được lẫn variant stock 0, SKU và tổ hợp màu/size không trùng.
-2. Mọi ảnh seed trỏ tới asset cục bộ hợp lệ; ảnh detail đổi theo màu hoặc dùng ảnh chung; CI không cần nguồn ảnh từ xa.
+2. Mọi ảnh WebP seed trỏ tới asset cục bộ hợp lệ; ảnh detail đổi theo màu hoặc dùng ảnh chung; CI không cần nguồn ảnh từ xa.
 3. API trả đúng envelope/field và lọc public record; catalog tìm kiếm/lọc/sắp xếp/phân trang thực sự qua MySQL; detail chứa ảnh và variant để UI phân biệt còn/hết hàng; product không tồn tại trả 404; settings chỉ trả key public.
 4. Home/list/detail hiển thị dữ liệu thật, điều khiển catalog hoạt động; đổi màu/size cập nhật đúng ảnh và variant facts; stock 0 bị vô hiệu hóa; loading/empty/error đều có nội dung rõ ràng.
 5. Design System được lưu riêng và có biên bản Design Reviewer PASS trước khi hoàn tất UI; trang responsive và đáp ứng focus/keyboard/contrast nêu trên.

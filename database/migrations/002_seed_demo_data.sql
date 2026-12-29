@@ -173,8 +173,37 @@ ON DUPLICATE KEY UPDATE
     stock_quantity = VALUES(stock_quantity),
     is_active = VALUES(is_active);
 
+-- Upgrade only the original demo image URLs; custom image URLs remain unchanged.
+UPDATE product_images pi
+INNER JOIN products p ON p.id = pi.product_id
+INNER JOIN colors c ON c.id = pi.color_id
+INNER JOIN (
+    SELECT 'ao-thun-relax' AS product_slug, 'Mực' AS color_name, 'ink' AS color_code
+    UNION ALL SELECT 'ao-thun-relax', 'Phấn', 'chalk'
+    UNION ALL SELECT 'so-mi-oxford', 'Xanh trời', 'sky'
+    UNION ALL SELECT 'so-mi-oxford', 'Navy', 'navy'
+    UNION ALL SELECT 'polo-det-kim', 'Navy', 'navy'
+    UNION ALL SELECT 'polo-det-kim', 'Phấn', 'chalk'
+    UNION ALL SELECT 'hoodie-zip', 'Olive', 'olive'
+    UNION ALL SELECT 'hoodie-zip', 'Đá', 'stone'
+    UNION ALL SELECT 'bomber-nhe', 'Mực', 'ink'
+    UNION ALL SELECT 'bomber-nhe', 'Olive', 'olive'
+    UNION ALL SELECT 'jeans-straight', 'Navy', 'navy'
+    UNION ALL SELECT 'jeans-straight', 'Đá', 'stone'
+    UNION ALL SELECT 'chinos', 'Đá', 'stone'
+    UNION ALL SELECT 'chinos', 'Olive', 'olive'
+    UNION ALL SELECT 'short-twill', 'Phấn', 'chalk'
+    UNION ALL SELECT 'short-twill', 'Navy', 'navy'
+    UNION ALL SELECT 'vay-midi', 'Gạch', 'rust'
+    UNION ALL SELECT 'vay-midi', 'Kem', 'cream'
+    UNION ALL SELECT 'cardigan-crop', 'Kem', 'cream'
+    UNION ALL SELECT 'cardigan-crop', 'Gạch', 'rust'
+) seed ON seed.product_slug = p.slug AND seed.color_name = c.name
+SET pi.image_url = CONCAT('/images/', p.slug, '-', seed.color_code, '.webp')
+WHERE BINARY pi.image_url = BINARY CONCAT('/images/', p.slug, '-', seed.color_code, '.svg');
+
 INSERT INTO product_images (product_id, color_id, image_url, is_primary, sort_order)
-SELECT p.id, c.id, CONCAT('/images/', p.slug, '-', seed.color_code, '.svg'), seed.is_primary, seed.sort_order
+SELECT p.id, c.id, CONCAT('/images/', p.slug, '-', seed.color_code, '.webp'), seed.is_primary, seed.sort_order
 FROM (
     SELECT 'ao-thun-relax' AS product_slug, 'Mực' AS color_name, 'ink' AS color_code, 1 AS is_primary, 0 AS sort_order
     UNION ALL SELECT 'ao-thun-relax', 'Phấn', 'chalk', 0, 1
