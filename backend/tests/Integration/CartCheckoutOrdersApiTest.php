@@ -124,17 +124,63 @@ final class CartCheckoutOrdersApiTest extends TestCase
             'quantity' => 1,
         ], $headers);
         self::assertSame(201, $added['status'], $added['body']);
+        $operationKey = '243c9b4e-92fa-4c68-908b-a132a44e3f8a';
         $conflict = $this->request('/api/v1/me/cart/sync', 'PUT', [
             'items' => [['variant_id' => $unavailable['id'], 'quantity' => 1]],
+            'idempotency_key' => $operationKey,
         ], $headers);
         self::assertSame(409, $conflict['status'], $conflict['body']);
         self::assertSame('OUT_OF_STOCK', $conflict['json']['error']['code']);
         self::assertSame('insufficient_stock', $conflict['json']['error']['details']['items'][0]['reason']);
         self::assertSame(0, $conflict['json']['error']['details']['items'][0]['available_quantity']);
         self::assertCount(1, $this->request('/api/v1/me/cart', 'GET', null, $headers)['json']['data']['items']);
+        $retried = $this->request('/api/v1/me/cart/sync', 'PUT', [
+            'items' => [['variant_id' => $available['id'], 'quantity' => 1]],
+            'idempotency_key' => $operationKey,
+        ], $headers);
+        self::assertSame(200, $retried['status'], $retried['body']);
+        self::assertSame(2, $retried['json']['data']['items'][0]['quantity']);
 
         $missingQuote = $this->request('/api/v1/orders', 'POST', ['address_id' => '1'], $headers);
         self::assertSame(422, $missingQuote['status']);
+    }
+
+    public function testCartSyncReplayIsIdempotentAndKeysAreScopedToEachCart(): void
+    {
+        $owner = $this->registerUser(bin2hex(random_bytes(6)));
+        $other = $this->registerUser(bin2hex(random_bytes(6)));
+        $variant = $this->variant('TEE-INK-S');
+        self::assertGreaterThanOrEqual(3, $variant['stock_quantity']);
+        $key = '4bdf27e7-75e5-4dd0-982b-b1a429aef0a5';
+        $body = [
+            'items' => [['variant_id' => $variant['id'], 'quantity' => 1]],
+            'idempotency_key' => $key,
+        ];
+
+        $first = $this->request('/api/v1/me/cart/sync', 'PUT', $body, $this->bearer($owner['access_token']));
+        self::assertSame(200, $first['status'], $first['body']);
+        // Simulate the committed response being lost: replay the exact operation.
+        $replay = $this->request('/api/v1/me/cart/sync', 'PUT', $body, $this->bearer($owner['access_token']));
+        self::assertSame(200, $replay['status'], $replay['body']);
+        self::assertSame(1, $replay['json']['data']['items'][0]['quantity']);
+
+        $distinct = $this->request('/api/v1/me/cart/sync', 'PUT', [
+            'items' => $body['items'],
+            'idempotency_key' => 'd871acef-cc95-46e5-93f8-7fa7ed4f437b',
+        ], $this->bearer($owner['access_token']));
+        self::assertSame(200, $distinct['status'], $distinct['body']);
+        self::assertSame(2, $distinct['json']['data']['items'][0]['quantity']);
+
+        $otherCart = $this->request('/api/v1/me/cart/sync', 'PUT', $body, $this->bearer($other['access_token']));
+        self::assertSame(200, $otherCart['status'], $otherCart['body']);
+        self::assertSame(1, $otherCart['json']['data']['items'][0]['quantity']);
+
+        $reused = $this->request('/api/v1/me/cart/sync', 'PUT', [
+            'items' => [['variant_id' => $variant['id'], 'quantity' => 2]],
+            'idempotency_key' => $key,
+        ], $this->bearer($owner['access_token']));
+        self::assertSame(409, $reused['status'], $reused['body']);
+        self::assertSame('IDEMPOTENCY_KEY_REUSED', $reused['json']['error']['code']);
     }
 
     public function testCheckoutRejectsQuoteWhenSelectedAddressChanges(): void

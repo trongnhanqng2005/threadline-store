@@ -3,7 +3,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/features/auth/auth-context";
 import { getStoredAccessToken } from "@/lib/auth-session";
 import { ApiError } from "@/lib/api-client";
-import { clearGuestCartIfUnchanged, readGuestCart } from "@/features/cart/guest-cart";
+import {
+  clearGuestCartIfUnchanged,
+  clearPendingCartSyncIfUnchanged,
+  pendingCartSyncKey,
+  readGuestCart,
+} from "@/features/cart/guest-cart";
 import { syncCart } from "@/features/cart/api";
 
 type SyncState = "idle" | "syncing" | "conflict" | "error";
@@ -44,6 +49,12 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const sync = async () => {
       const currentSnapshot = readGuestCart();
       if (!currentSnapshot.length) return;
+      const operationKey = pendingCartSyncKey(currentSnapshot, String(auth.user?.id));
+      if (!operationKey) {
+        setSyncState("error");
+        setSyncMessage("Chưa thể lưu yêu cầu đồng bộ an toàn. Giỏ khách vẫn được giữ lại.");
+        return;
+      }
       const attemptKey = `${String(auth.user?.id)}:${JSON.stringify(currentSnapshot)}`;
       if (!allowRetry && attempted.current.has(attemptKey)) return;
       attempted.current.add(attemptKey);
@@ -51,10 +62,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setSyncState("syncing");
       setSyncMessage(null);
       setConflicts({});
-      const request = syncCart(currentSnapshot.map(({ variant_id, quantity }) => ({ variant_id, quantity })))
+      const request = syncCart(
+        currentSnapshot.map(({ variant_id, quantity }) => ({ variant_id, quantity })),
+        operationKey,
+      )
         .then(() => {
           if (action.current !== currentAction || getStoredAccessToken() !== token) return;
           const cleared = clearGuestCartIfUnchanged(currentSnapshot);
+          if (cleared) clearPendingCartSyncIfUnchanged(currentSnapshot, String(auth.user?.id));
           void queryClient.invalidateQueries({ queryKey: ["customer-cart"] });
           setSyncState(cleared ? "idle" : "error");
           if (!cleared) setSyncMessage("Giỏ hàng đã đồng bộ nhưng không thể xóa bản lưu trên thiết bị. Hãy kiểm tra giỏ hàng trước khi thử lại.");

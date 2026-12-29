@@ -29,23 +29,49 @@ final readonly class CheckoutRepository
 
     public function cart(string $userId, bool $lock = false): array
     {
+        if ($lock) {
+            $this->ensureCart($userId);
+        }
         $statement = $this->pdo->prepare('SELECT id FROM carts WHERE user_id = :user_id' . ($lock ? ' FOR UPDATE' : ''));
         $statement->execute(['user_id' => $userId]);
         $cartId = $statement->fetchColumn();
         if ($cartId === false) {
-            if (!$lock) {
-                return ['id' => null, 'items' => []];
-            }
-            $insert = $this->pdo->prepare(
-                'INSERT INTO carts (user_id) VALUES (:user_id) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)',
-            );
-            $insert->execute(['user_id' => $userId]);
-            $cartId = $this->pdo->lastInsertId();
-            $statement->execute(['user_id' => $userId]);
-            $cartId = $statement->fetchColumn();
+            return ['id' => null, 'items' => []];
         }
 
         return ['id' => (string) $cartId, 'items' => $this->cartItems((string) $cartId)];
+    }
+
+    public function ensureCart(string $userId): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO carts (user_id) VALUES (:user_id) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)',
+        );
+        $statement->execute(['user_id' => $userId]);
+    }
+
+    public function cartSyncReceipt(string $cartId, string $operationKey): ?string
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT payload_sha256 FROM cart_sync_receipts
+             WHERE cart_id = :cart_id AND operation_key = :operation_key FOR UPDATE',
+        );
+        $statement->execute(['cart_id' => $cartId, 'operation_key' => $operationKey]);
+        $fingerprint = $statement->fetchColumn();
+        return is_string($fingerprint) ? $fingerprint : null;
+    }
+
+    public function recordCartSync(string $cartId, string $operationKey, string $fingerprint): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO cart_sync_receipts (cart_id, operation_key, payload_sha256)
+             VALUES (:cart_id, :operation_key, :fingerprint)',
+        );
+        $statement->execute([
+            'cart_id' => $cartId,
+            'operation_key' => $operationKey,
+            'fingerprint' => $fingerprint,
+        ]);
     }
 
     public function cartItems(string $cartId, bool $lockVariants = false): array

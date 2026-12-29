@@ -7,7 +7,7 @@ Cấu hình Laragon local phải có hai database riêng trong MySQL tại `127.
 | Database | Mục đích | Nội dung |
 |---|---|---|
 | `threadline_store` | Dev/demo persistent | Khi khởi tạo phải nạp migration `001_init_schema.sql` và demo data `002_seed_demo_data.sql`; sau khi khởi tạo có thể xem database trong HeidiSQL. Đây là database cho server dev. |
-| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp migration `001_init_schema.sql` và seed `002_seed_demo_data.sql` cho catalog/E2E fixtures; suite auth-only không cần catalog seed. |
+| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp migration `001_init_schema.sql`, seed `002_seed_demo_data.sql` cho catalog/E2E fixtures, rồi migration `003_cart_sync_receipts.sql`; suite auth-only không cần catalog seed. CI áp dụng `001`, `002`, rồi `003`. |
 
 Không trỏ test vào `threadline_store`: Integration test tạo user/address, còn test visibility tạo và xóa fixture catalog. Playwright cũng đi qua API và có thể ghi dữ liệu. Nếu không xác nhận được effective database của cả API server và test runner là `threadline_store_test`, không chạy suite. Không dùng test command, reset, truncate hay cleanup trên database dev/demo.
 
@@ -28,11 +28,19 @@ mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p -e "CREATE
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/001_init_schema.sql"
 ```
 
+Nạp seed `002` nếu suite cần catalog demo, sau đó áp migration `003_cart_sync_receipts.sql` vào database test:
+
+```powershell
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/003_cart_sync_receipts.sql"
+```
+
 Nạp fixture catalog vào database test riêng khi chạy suite catalog/E2E:
 
 ```powershell
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/002_seed_demo_data.sql"
 ```
+
+Migration schema `003_cart_sync_receipts.sql` cần được áp dụng đúng một lần trên database test và các database ứng dụng đã có schema `001`; không chạy lại `001`/`002` trên database hiện hữu. Worker của lát cắt không tự áp migration local.
 
 Seed `002` chỉ dùng cho database demo/test. Upsert giúp chạy lại không tạo dòng seed trùng, nhưng sẽ áp lại giá trị demo lên sản phẩm và biến thể do seed quản lý; không chạy lại tùy tiện nếu đã chỉnh tay dữ liệu demo. Seed gồm 10 sản phẩm, ảnh sản phẩm WebP và biến thể hết hàng `TEE-INK-M`. Seed đổi URL ảnh SVG gốc của demo sang WebP, nhưng giữ URL ảnh tùy chỉnh. Seed tạo hai account `admin@threadline.local` và `customer@threadline.local`; credential demo chỉ dùng local/test, tuyệt đối không dùng trên production. Catalog Integration tests và storefront E2E cần dữ liệu demo trong `threadline_store_test`; suite auth-only có thể dùng schema không seed. Chỉ reset hoặc seed lại `threadline_store_test`, sau khi xác nhận đúng tên database trong lệnh và cấu hình test đang chạy.
 

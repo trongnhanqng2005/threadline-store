@@ -16,9 +16,7 @@ final readonly class CartService
 
     public function get(string $userId): array
     {
-        return $this->repository->transaction(
-            fn (): array => $this->serializeCart($this->repository->cart($userId, true)),
-        );
+        return $this->serializeCart($this->repository->cart($userId));
     }
 
     public function add(string $userId, array $input): array
@@ -76,7 +74,15 @@ final readonly class CartService
 
     public function sync(string $userId, array $input): array
     {
-        $this->rejectUnknown($input, ['items']);
+        $this->rejectUnknown($input, ['items', 'idempotency_key']);
+        $operationKey = $input['idempotency_key'] ?? null;
+        if ($operationKey !== null && (
+            !is_string($operationKey)
+            || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $operationKey) !== 1
+        )) {
+            throw new ValidationException(['idempotency_key' => ['idempotency_key phải là UUID hợp lệ.']]);
+        }
+        $operationKey = is_string($operationKey) ? strtolower($operationKey) : null;
         $rawItems = $input['items'] ?? null;
         if (!is_array($rawItems) || !array_is_list($rawItems)) {
             throw new ValidationException(['items' => ['items phải là danh sách.']]);
@@ -102,8 +108,21 @@ final readonly class CartService
             throw new ValidationException($errors);
         }
 
-        return $this->repository->transaction(function () use ($userId, $guest): array {
+        ksort($guest, SORT_STRING);
+        $fingerprint = hash('sha256', json_encode($guest, JSON_THROW_ON_ERROR));
+        return $this->repository->transaction(function () use ($userId, $guest, $operationKey, $fingerprint): array {
             $cart = $this->repository->cart($userId, true);
+            if ($operationKey !== null) {
+                $receipt = $this->repository->cartSyncReceipt($cart['id'], $operationKey);
+                if ($receipt !== null) {
+                    if (!hash_equals($receipt, $fingerprint)) {
+                        throw new ApiException(409, 'IDEMPOTENCY_KEY_REUSED', 'Khóa đồng bộ đã được dùng cho nội dung khác.');
+                    }
+                    $result = $this->serializeCart($this->repository->cart($userId));
+                    $result['warnings'] = [];
+                    return $result;
+                }
+            }
             $existing = [];
             foreach ($cart['items'] as $item) {
                 $existing[(string) $item['variant_id']] = (int) $item['quantity'];
@@ -130,6 +149,9 @@ final readonly class CartService
             }
             if ($conflicts !== []) {
                 throw new ApiException(409, 'OUT_OF_STOCK', 'Không thể đồng bộ một số sản phẩm trong giỏ hàng.', ['items' => $conflicts]);
+            }
+            if ($operationKey !== null) {
+                $this->repository->recordCartSync($cart['id'], $operationKey, $fingerprint);
             }
             foreach ($merged as $variantId => $quantity) {
                 $this->repository->upsertCartItem($cart['id'], (string) $variantId, $quantity);

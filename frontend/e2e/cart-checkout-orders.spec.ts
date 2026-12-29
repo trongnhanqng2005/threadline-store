@@ -17,24 +17,28 @@ async function registerCustomer(page: import("@playwright/test").Page, email: st
 
 async function addAddress(page: import("@playwright/test").Page, phone: string) {
   await page.goto("/account/addresses");
-  await page.getByRole("button", { name: "Thêm địa chỉ", exact: true }).click();
+  await page.locator("header")
+    .filter({ has: page.getByRole("heading", { name: "Sổ địa chỉ", exact: true }) })
+    .getByRole("button", { name: "Thêm địa chỉ", exact: true })
+    .click();
   await page.getByLabel("Người nhận").fill("Khách nhận hàng");
   await page.getByLabel("Số điện thoại nhận hàng").fill(phone);
   await page.getByLabel("Tỉnh hoặc thành phố").fill("Thành phố Hồ Chí Minh");
   await page.getByLabel("Phường hoặc xã").fill("Phường Bến Nghé");
   await page.getByLabel("Địa chỉ cụ thể").fill("12 Nguyễn Huệ");
   await page.getByLabel("Đặt làm địa chỉ mặc định").check();
-  await page.getByRole("button", { name: "Thêm địa chỉ", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Thêm địa chỉ", exact: true }).click();
   await expect(page.getByText("Đã thêm địa chỉ.", { exact: true })).toBeVisible();
 }
 
 test("guest cart syncs at login, checkout creates one COD order, and cancellation keeps stock reserved", async ({ page }) => {
   const email = `slice3-checkout-${Date.now()}@example.test`;
   const phone = `09${randomInt(0, 100_000_000).toString().padStart(8, "0")}`;
-  let guestSyncRequests = 0;
+  const syncKeys = new Set<string>();
   page.on("request", (request) => {
     if (request.method() === "PUT" && new URL(request.url()).pathname.endsWith("/me/cart/sync")) {
-      guestSyncRequests += 1;
+      const body = request.postDataJSON() as { idempotency_key?: unknown };
+      if (typeof body.idempotency_key === "string") syncKeys.add(body.idempotency_key);
     }
   });
   const productResponse = await page.request.get("/api/v1/products/slug/ao-thun-relax");
@@ -58,7 +62,7 @@ test("guest cart syncs at login, checkout creates one COD order, and cancellatio
   await expect(page.getByText("Áo thun Relax", { exact: true })).toBeVisible();
   await expect(page.getByLabel(/Số lượng Áo thun Relax S/)).toHaveValue("1");
   await expect(page.locator("a img[alt='']")).toHaveCount(0);
-  expect(guestSyncRequests).toBe(1);
+  expect(syncKeys.size).toBe(1);
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), guestCartKey)).toBeNull();
 
   await page.getByRole("link", { name: "Tiến hành thanh toán" }).click();
@@ -105,7 +109,7 @@ test("unavailable guest line remains editable after atomic sync conflict", async
   await expect(page.getByText("Số lượng trong giỏ vượt quá tồn kho. Còn 0.", { exact: true })).toBeVisible();
   await expect.poll(() => page.evaluate((key) => Boolean(localStorage.getItem(key)), guestCartKey)).toBe(true);
   await page.getByRole("button", { name: "Xóa", exact: true }).last().click();
-  await page.getByRole("button", { name: "Đồng bộ lại giỏ khách" }).click();
+  await page.getByRole("alert").getByRole("button", { name: "Thử đồng bộ lại", exact: true }).click();
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), guestCartKey)).toBeNull();
 });
 
@@ -125,7 +129,11 @@ test("cart identifies a changed price while showing the current price", async ({
 
   await page.goto("/cart");
   await expect(page.getByText("Giá đã thay đổi · Giá hiện tại được áp dụng", { exact: true })).toBeVisible();
-  await expect(page.getByText(new RegExp(`${Number(variant.price).toLocaleString("vi-VN")}\\s*₫`))).toBeVisible();
+  await expect(
+    page.getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: "Áo thun Relax", exact: true }) })
+      .getByText(new RegExp(`${Number(variant.price).toLocaleString("vi-VN")}\\s*₫`)),
+  ).toBeVisible();
 });
 
 test("checkout refreshes a stale quote after the cart changes in another tab", async ({ page, context }) => {
@@ -157,7 +165,9 @@ test("checkout refreshes a stale quote after the cart changes in another tab", a
 
   await page.bringToFront();
   await page.getByRole("button", { name: "Đặt hàng", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Giỏ hàng hoặc phí vận chuyển đã thay đổi");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Giỏ hàng hoặc phí vận chuyển đã thay đổi" }),
+  ).toContainText("Giỏ hàng hoặc phí vận chuyển đã thay đổi");
   await expect(page.getByRole("button", { name: "Đặt hàng", exact: true })).toBeEnabled();
   const refreshedTotal = await page.getByText("Tổng cộng", { exact: true }).locator("..").innerText();
   expect(refreshedTotal).not.toBe(firstTotal);

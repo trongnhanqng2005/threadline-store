@@ -33,8 +33,11 @@ export function removeCartItem(itemId: string) {
   });
 }
 
-export function syncCart(items: Array<{ variant_id: string; quantity: number }>) {
-  return requestApi<CustomerCart>("/me/cart/sync", { method: "PUT", body: { items } });
+export function syncCart(items: Array<{ variant_id: string; quantity: number }>, idempotencyKey: string) {
+  return requestApi<CustomerCart>("/me/cart/sync", {
+    method: "PUT",
+    body: { items, idempotency_key: idempotencyKey },
+  });
 }
 
 export function listCheckoutAddresses(signal?: AbortSignal) {

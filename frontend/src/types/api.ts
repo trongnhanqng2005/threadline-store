@@ -144,7 +144,7 @@ export type CartItem = {
 };
 
 export type CustomerCart = {
-  id: ApiId;
+  id: ApiId | null;
   items: CartItem[];
   warnings?: unknown[];
 };

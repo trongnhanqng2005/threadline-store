@@ -94,6 +94,7 @@ jobs:
         run: |
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/001_init_schema.sql
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/002_seed_demo_data.sql
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/003_cart_sync_receipts.sql
 
       - name: Start guarded test API
         run: |
