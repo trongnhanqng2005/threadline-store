@@ -24,7 +24,8 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 | `api/` | [05 Admin Backoffice](api/05-admin-backoffice.md) | Hoàn thành V1 |
 | `specs/` | [Lát cắt 1](specs/slice-1-catalog.md) | Dữ liệu demo, catalog công khai và storefront |
 | `specs/` | [Lát cắt 2](specs/slice-2-auth-addresses.md) | Tài khoản, hồ sơ, sổ địa chỉ, test guard và nghiệm thu Slice 2; trạng thái review/test cần đối chiếu bằng chứng |
-| `design/` | [Design System](design/design-system.md) | Đã duyệt cho storefront |
+| `specs/` | [Lát cắt 3](specs/slice-3-cart-checkout.md) | Giỏ hàng, checkout COD và đơn hàng của khách; coupon và duyệt hủy thuộc phạm vi sau |
+| `design/` | [Design System](design/design-system.md) | Đã duyệt cho storefront; page override Slice 3 được liên kết trong tài liệu |
 | `operations/` | [README](operations/README.md) | Tách DB dev/test Laragon, guard PHPUnit/E2E, smoke API và CI |
 
 ## Quy ước mã tài liệu
@@ -42,4 +43,4 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 
 1. Product requirements và business rules V1 đã được ghi tại `product/`.
 2. ERD/data dictionary đã đối chiếu DBML V1.1; kiến trúc topology/backend/frontend đã được ghi tại `architecture/`.
-3. API Contract V1 đã được ghi tại `api/`. Lát cắt 1 hiện thực hóa health, catalog công khai và thông tin cửa hàng. Lát cắt 2 hiện thực hóa đăng ký/đăng nhập, hồ sơ và sổ địa chỉ; quên/đặt lại mật khẩu qua email chưa được triển khai. Giỏ hàng, checkout và Admin thuộc các lát cắt sau.
+3. API Contract V1 đã được ghi tại `api/`. Lát cắt 1 hiện thực hóa health, catalog công khai và thông tin cửa hàng. Lát cắt 2 hiện thực hóa đăng ký/đăng nhập, hồ sơ và sổ địa chỉ; quên/đặt lại mật khẩu qua email chưa được triển khai. Lát cắt 3 đặc tả giỏ hàng, checkout COD và đơn của khách tại [spec](specs/slice-3-cart-checkout.md); coupon và thao tác duyệt hủy của nhân viên vẫn thuộc phạm vi sau.

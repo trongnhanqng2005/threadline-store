@@ -5,7 +5,7 @@ export function AccountLayout({
   active,
   children,
 }: {
-  active: "profile" | "addresses";
+  active: "profile" | "addresses" | "orders";
   children: ReactNode;
 }) {
   const auth = useAuth();
@@ -31,13 +31,22 @@ export function AccountLayout({
             Hồ sơ
           </a>
           {auth.user?.role_code === "customer" ? (
-            <a
-              href="/account/addresses"
-              aria-current={active === "addresses" ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center px-3 text-sm underline-offset-4 hover:underline ${active === "addresses" ? "font-semibold text-foreground" : "text-muted-foreground"}`}
-            >
-              Sổ địa chỉ
-            </a>
+            <>
+              <a
+                href="/account/addresses"
+                aria-current={active === "addresses" ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center px-3 text-sm underline-offset-4 hover:underline ${active === "addresses" ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+              >
+                Sổ địa chỉ
+              </a>
+              <a
+                href="/account/orders"
+                aria-current={active === "orders" ? "page" : undefined}
+                className={`inline-flex min-h-11 items-center px-3 text-sm underline-offset-4 hover:underline ${active === "orders" ? "font-semibold text-foreground" : "text-muted-foreground"}`}
+              >
+                Đơn hàng
+              </a>
+            </>
           ) : null}
           <button
             type="button"

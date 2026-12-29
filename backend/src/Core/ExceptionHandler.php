@@ -21,7 +21,13 @@ final class ExceptionHandler
         }
 
         if ($exception instanceof ApiException) {
-            JsonResponse::error($exception->status, $exception->errorCode, $exception->getMessage())->send();
+            JsonResponse::error(
+                $exception->status,
+                $exception->errorCode,
+                $exception->getMessage(),
+                [],
+                $exception->details,
+            )->send();
             return;
         }
 

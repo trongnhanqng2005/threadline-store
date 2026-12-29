@@ -7,6 +7,10 @@ import { AuthPage } from "@/features/auth/pages/auth-page";
 import { ProtectedRoute } from "@/features/auth/components/protected-route";
 import { ProfilePage } from "@/features/account/pages/profile-page";
 import { AddressesPage } from "@/features/account/pages/addresses-page";
+import { CartPage } from "@/features/cart/pages/cart-page";
+import { CheckoutPage } from "@/features/cart/pages/checkout-page";
+import { OrdersPage } from "@/features/cart/pages/orders-page";
+import { OrderDetailPage } from "@/features/cart/pages/order-detail-page";
 
 export function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -20,6 +24,18 @@ export function App() {
   }
   if (path === "/account/addresses") {
     return <ProtectedRoute customerOnly><AddressesPage /></ProtectedRoute>;
+  }
+  if (path === "/cart") return <CartPage />;
+  if (path === "/checkout") return <ProtectedRoute customerOnly><CheckoutPage /></ProtectedRoute>;
+  if (path === "/account/orders") return <ProtectedRoute customerOnly><OrdersPage /></ProtectedRoute>;
+  if (path.startsWith("/account/orders/")) {
+    let orderId = path.slice("/account/orders/".length);
+    try {
+      orderId = decodeURIComponent(orderId);
+    } catch {
+      // Keep malformed IDs as unknown values so the API returns its standard 404.
+    }
+    return <ProtectedRoute customerOnly><OrderDetailPage orderId={orderId} /></ProtectedRoute>;
   }
   if (path.startsWith("/products/")) {
     let slug = path.slice("/products/".length);
