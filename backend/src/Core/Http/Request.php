@@ -12,6 +12,7 @@ final readonly class Request
         private array $headers,
         public array $query = [],
         public array $body = [],
+        public array $files = [],
     ) {
     }
 
@@ -24,14 +25,19 @@ final readonly class Request
             }
         }
 
-        $rawBody = file_get_contents('php://input');
-        $body = [];
-        if ($rawBody !== false && trim($rawBody) !== '') {
-            $decoded = json_decode($rawBody, true);
-            if (!is_array($decoded)) {
-                throw new \App\Core\Exception\BadRequestException();
+        $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+        if (str_starts_with($contentType, 'multipart/form-data')) {
+            $body = $_POST;
+        } else {
+            $rawBody = file_get_contents('php://input');
+            $body = [];
+            if ($rawBody !== false && trim($rawBody) !== '') {
+                $decoded = json_decode($rawBody, true);
+                if (!is_array($decoded)) {
+                    throw new \App\Core\Exception\BadRequestException();
+                }
+                $body = $decoded;
             }
-            $body = $decoded;
         }
 
         return new self(
@@ -40,6 +46,7 @@ final readonly class Request
             $headers,
             $_GET,
             $body,
+            $_FILES,
         );
     }
 

@@ -51,39 +51,8 @@ Sơ đồ thể hiện máy Windows và Ubuntu là môi trường tách biệt. 
 
 ## Static uploads và PHP execution boundary
 
-File upload nằm tại `backend/storage/uploads` ngoài document root. Nginx map `/uploads/` tới thư mục này ở chế độ đọc tĩnh. Thư mục không được phục vụ như PHP location; PHP-FPM chỉ nhận front controller `backend/public/index.php` và các route nội bộ được cấu hình rõ.
+File upload nằm tại `backend/storage/uploads` ngoài document root. Trong local PHP server, `backend/public/index.php` có handler read-only cho UUID filename và kiểm tra path, method, MIME thật. Trên production, Nginx phục vụ thư mục này bằng static alias; không chuyển `/uploads/` tới PHP-FPM. Nginx chỉ chuyển `/api/` vào `backend/public/index.php`, PHP entry point duy nhất.
 
-Ví dụ cấu hình minh họa (đường dẫn phải đổi theo deploy root thực tế):
+Pattern Nginx production duy nhất cùng các bước kiểm tra release được ghi tại [Operations — Ranh giới triển khai production](../operations/README.md#ranh-giới-triển-khai-production). Giữ upload deny regex ở cấp `server` trước generic PHP deny; dùng plain `location /uploads/` với alias và `try_files $uri =404`, không `^~`, không nested deny và không FastCGI/proxy/fallback trong static location. Nginx kiểm tra prefix dài nhất rồi đến regex theo thứ tự; modifier `^~` làm bỏ qua regex checks, nên sẽ vô hiệu hóa pattern deny cấp server ([tài liệu Nginx về `location`](https://nginx.org/en/docs/http/ngx_http_core_module.html#location)). Nginx mô tả ánh xạ `alias` và cách `try_files` dùng path theo `root`/`alias`, với `=404` là kết quả khi không tìm thấy file ([`alias`](https://nginx.org/en/docs/http/ngx_http_core_module.html#alias), [`try_files`](https://nginx.org/en/docs/http/ngx_http_core_module.html#try_files)).
 
-```nginx
-# Đặt trước generic PHP regex để .php dưới /uploads/ luôn bị từ chối.
-location ~* ^/uploads/.*\.php(?:/|$) {
-    return 404;
-}
-
-location /uploads/ {
-    alias /srv/threadline-store/backend/storage/uploads/;
-    autoindex off;
-    try_files $uri =404;
-    add_header X-Content-Type-Options nosniff always;
-}
-
-location ~ \.php$ {
-    return 404;
-}
-
-location /api/ {
-    try_files $uri @api_front_controller;
-}
-
-location @api_front_controller {
-    include fastcgi_params;
-    fastcgi_param SCRIPT_FILENAME /srv/threadline-store/backend/public/index.php;
-    fastcgi_param SCRIPT_NAME /index.php;
-    fastcgi_pass unix:/run/php/php-fpm.sock;
-}
-```
-
-Đây là ví dụ vị trí, cần chỉnh socket/version và root theo máy chủ thật. Named location chỉ chuyển API tới `backend/public/index.php`; không dùng `fastcgi_split_path_info` hoặc `$fastcgi_script_name` để cho phép file upload chạy. Kiểm tra cấu hình hiệu lực bằng `nginx -t` trước deploy. Regex upload-specific phải xuất hiện trước generic PHP regex; không dùng `^~ /uploads/` nếu regex deny là lớp chặn `.php`.
-
-Ứng dụng backend xác minh nội dung bằng `finfo_file`, giới hạn loại/kích thước, đặt UUID filename, không dùng tên client làm path và không cho upload có thể thực thi. Nginx không cấp write permission vào upload directory.
+Ứng dụng backend xác minh nội dung bằng `finfo_file`, giới hạn loại/kích thước, đặt UUID filename, không dùng tên client làm path và không cho upload có thể thực thi. Nginx không cấp write permission vào upload directory. Trước deploy phải chạy `nginx -t`, xem effective config bằng `nginx -T`, xác nhận alias/location order và test response với ảnh hợp lệ; xem checklist trong Operations. Repository hiện không có Nginx release config nên chưa có cấu hình để chạy `nginx -t` trong workspace.

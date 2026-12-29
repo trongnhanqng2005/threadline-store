@@ -6,9 +6,6 @@ require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 require_once __DIR__ . '/TestDatabaseGuard.php';
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
-if (str_starts_with($path, '/uploads/')) {
-    return false;
-}
 
 try {
     \Tests\Support\TestDatabaseGuard::loadLocalTestEnvironment();

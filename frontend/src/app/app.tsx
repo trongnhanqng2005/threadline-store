@@ -11,6 +11,7 @@ import { CartPage } from "@/features/cart/pages/cart-page";
 import { CheckoutPage } from "@/features/cart/pages/checkout-page";
 import { OrdersPage } from "@/features/cart/pages/orders-page";
 import { OrderDetailPage } from "@/features/cart/pages/order-detail-page";
+import { AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage, AdminProductsPlaceholder } from "@/features/admin/admin-pages";
 
 export function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -28,6 +29,21 @@ export function App() {
   if (path === "/cart") return <CartPage />;
   if (path === "/checkout") return <ProtectedRoute customerOnly><CheckoutPage /></ProtectedRoute>;
   if (path === "/account/orders") return <ProtectedRoute customerOnly><OrdersPage /></ProtectedRoute>;
+  if (path === "/admin/orders") return <ProtectedRoute staffOnly><AdminOrdersPage /></ProtectedRoute>;
+  if (path === "/admin/orders" || path.startsWith("/admin/orders/")) {
+    if (path === "/admin/orders") return <ProtectedRoute staffOnly><AdminOrdersPage /></ProtectedRoute>;
+    let orderId = path.slice("/admin/orders/".length);
+    try { orderId = decodeURIComponent(orderId); } catch { /* Detail page renders the normal not-found state. */ }
+    return <ProtectedRoute staffOnly><AdminOrderDetailPage orderId={orderId} /></ProtectedRoute>;
+  }
+  if (path === "/admin/products") return <ProtectedRoute staffOnly><AdminProductsPage /></ProtectedRoute>;
+  if (path === "/admin/products/new") return <ProtectedRoute staffOnly><AdminProductEditorRoute /></ProtectedRoute>;
+  if (path.startsWith("/admin/products/")) {
+    let productId = path.slice("/admin/products/".length);
+    try { productId = decodeURIComponent(productId); } catch { /* Editor renders the normal not-found state. */ }
+    return <ProtectedRoute staffOnly><AdminProductEditorRoute productId={productId} /></ProtectedRoute>;
+  }
+  if (path === "/admin/categories") return <ProtectedRoute staffOnly><AdminProductsPlaceholder title="Danh mục" /></ProtectedRoute>;
   if (path.startsWith("/account/orders/")) {
     let orderId = path.slice("/account/orders/".length);
     try {

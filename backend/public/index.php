@@ -25,6 +25,12 @@ use App\Modules\Checkout\Controller\CheckoutController;
 use App\Modules\Checkout\Repository\CheckoutRepository;
 use App\Modules\Checkout\Service\CartService;
 use App\Modules\Checkout\Service\CheckoutService;
+use App\Modules\Admin\Controller\AdminOrderController;
+use App\Modules\Admin\Controller\AdminCatalogController;
+use App\Modules\Admin\Repository\AdminCatalogRepository;
+use App\Modules\Admin\Repository\AdminOrderRepository;
+use App\Modules\Admin\Service\AdminCatalogService;
+use App\Modules\Admin\Service\AdminOrderService;
 use Dotenv\Dotenv;
 
 $root = dirname(__DIR__);
@@ -33,6 +39,39 @@ require $root . '/vendor/autoload.php';
 set_exception_handler([ExceptionHandler::class, 'respond']);
 
 Dotenv::createImmutable($root)->safeLoad();
+
+if (str_starts_with(explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0], '/uploads/')) {
+    $relative = substr(explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0], strlen('/uploads/'));
+    if (preg_match('/^[a-f0-9-]{36}\.(?:jpg|png|webp)$/', $relative) !== 1
+        || !in_array(strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true)) {
+        http_response_code(preg_match('/^[a-f0-9-]{36}\.(?:jpg|png|webp)$/', $relative) === 1 ? 405 : 404);
+        exit;
+    }
+    $configuredUploads = getenv('UPLOAD_STORAGE_PATH') ?: ($_ENV['UPLOAD_STORAGE_PATH'] ?? $_SERVER['UPLOAD_STORAGE_PATH'] ?? $root . '/storage/uploads');
+    $uploadsRoot = realpath($configuredUploads);
+    $publicRoot = realpath(__DIR__);
+    $uploadPath = $uploadsRoot === false ? false : realpath($uploadsRoot . DIRECTORY_SEPARATOR . $relative);
+    if ($uploadsRoot === false || $uploadPath === false
+        || $publicRoot === false
+        || str_starts_with(strtolower($uploadsRoot . DIRECTORY_SEPARATOR), strtolower($publicRoot . DIRECTORY_SEPARATOR))
+        || !str_starts_with($uploadPath, $uploadsRoot . DIRECTORY_SEPARATOR)
+        || !is_file($uploadPath)) {
+        http_response_code(404);
+        exit;
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($uploadPath);
+    if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+        http_response_code(404);
+        exit;
+    }
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($uploadPath));
+    header('X-Content-Type-Options: nosniff');
+    if (strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
+        readfile($uploadPath);
+    }
+    exit;
+}
 
 $app = require $root . '/config/app.php';
 $database = new Database(require $root . '/config/database.php');
@@ -58,6 +97,8 @@ $cartController = new CartController(new CartService($checkoutRepository));
 $checkoutSecret = getenv('JWT_SECRET') ?: ($_ENV['JWT_SECRET'] ?? $_SERVER['JWT_SECRET'] ?? '');
 $checkoutService = new CheckoutService($checkoutRepository, $checkoutSecret);
 $checkoutController = new CheckoutController($checkoutService);
+$adminOrderController = new AdminOrderController(new AdminOrderService(new AdminOrderRepository($database->connection())));
+$adminCatalogController = new AdminCatalogController(new AdminCatalogService(new AdminCatalogRepository($database->connection())));
 
 $router->post('/api/v1/auth/register', static fn (Request $request): JsonResponse => $authController->register($request));
 $router->post('/api/v1/auth/login', static fn (Request $request): JsonResponse => $authController->login($request));
@@ -167,6 +208,75 @@ $router->get('/api/v1/me/orders/{order_id}', static fn (Request $request, array 
     $request,
     ['customer'],
     static fn (array $user): JsonResponse => $checkoutController->getOrder($user, $params),
+));
+$router->get('/api/v1/admin/orders', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminOrderController->list($request),
+));
+$router->get('/api/v1/admin/orders/{order_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (array $user): JsonResponse => $adminOrderController->detail($user, $params),
+));
+$router->patch('/api/v1/admin/orders/{order_id}/status', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (array $user): JsonResponse => $adminOrderController->status($user, $request, $params),
+));
+$router->patch('/api/v1/admin/orders/{order_id}/payment-status', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminOrderController->payment($request, $params),
+));
+$router->get('/api/v1/admin/categories', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->categories($request),
+));
+$router->get('/api/v1/admin/categories/{category_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->category($params),
+));
+$router->post('/api/v1/admin/categories', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->createCategory($request),
+));
+$router->patch('/api/v1/admin/categories/{category_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->updateCategory($request, $params),
+));
+$router->delete('/api/v1/admin/categories/{category_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->deactivateCategory($params),
+));
+$router->get('/api/v1/admin/products', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->products($request),
+));
+$router->post('/api/v1/admin/products', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->createProduct($request),
+));
+$router->get('/api/v1/admin/products/{product_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->product($params),
+));
+$router->patch('/api/v1/admin/products/{product_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->updateProduct($request, $params),
+));
+$router->delete('/api/v1/admin/products/{product_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->deactivateProduct($params),
+));
+$router->get('/api/v1/admin/products/{product_id}/variants', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->variants($request, $params),
+));
+$router->post('/api/v1/admin/products/{product_id}/variants', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->createVariant($request, $params),
+));
+$router->patch('/api/v1/admin/variants/{variant_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->updateVariant($request, $params),
+));
+$router->delete('/api/v1/admin/variants/{variant_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->deactivateVariant($params),
+));
+$router->get('/api/v1/admin/colors', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->colors($request),
+));
+$router->get('/api/v1/admin/sizes', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->sizes($request),
+));
+$router->post('/api/v1/admin/products/{product_id}/images', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->uploadImage($request, $params),
+));
+$router->patch('/api/v1/admin/products/{product_id}/images/{image_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->updateImage($request, $params),
+));
+$router->delete('/api/v1/admin/products/{product_id}/images/{image_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request, ['staff', 'admin'], static fn (): JsonResponse => $adminCatalogController->deleteImage($params),
 ));
 
 $request = Request::fromGlobals();

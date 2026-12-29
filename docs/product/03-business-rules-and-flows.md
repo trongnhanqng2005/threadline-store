@@ -1,5 +1,9 @@
 # Business Rules & Flows — V1
 
+## Slice 4 implementation note
+
+The branch contains initial admin order list/detail, delivery-state, cancellation-resolution and COD operations. The full Slice 4 acceptance scope is not yet implemented: catalog CRUD/image handling and comprehensive Integration/E2E scenarios remain outstanding. The following business rules remain authoritative; this note does not assert runtime verification.
+
 ## Business Rules
 
 | Mã | Quy tắc |
@@ -9,12 +13,13 @@
 | `BR-03` | Khi tạo đơn, lưu snapshot nhận hàng và dòng hàng/giá để thay đổi catalog hoặc địa chỉ sau đó không làm đổi lịch sử đơn. |
 | `BR-04` | Đặt hàng và trừ tồn phải nguyên tử. Cập nhật tồn chỉ thành công nếu đủ số lượng trong lúc khóa dòng biến thể. |
 | `BR-05` | Khi coupon được triển khai, coupon phải đang hiệu lực và đạt điều kiện. `usage_limit` giới hạn tổng lượt; `usage_limit_per_user` giới hạn cho một người dùng. Kiểm tra và tăng `used_count` trong cùng transaction với tạo đơn. Coupon được hoãn khỏi Slice 3. |
-| `BR-06` | Đơn đi theo trạng thái `pending` → `preparing` → `shipping` → `delivered`; yêu cầu hủy dùng `cancel_requested`, quyết định cuối có thể là `cancelled` nếu chuyển trạng thái hợp lệ. Trong Slice 3, khách chỉ có thể yêu cầu hủy khi đơn `pending`; duyệt/từ chối của nhân viên thuộc phạm vi sau. Không đồng nhất trạng thái đơn và trạng thái thanh toán. |
-| `BR-07` | Chỉ hoàn tồn khi hủy được chấp nhận trước khi giao; hoàn đúng số lượng mỗi biến thể và chỉ một lần. Tồn vẫn được giữ khi khách gửi yêu cầu hủy. Duyệt hủy và hoàn tồn chưa thuộc Slice 3. Đơn đã giao không dùng luồng hủy để hoàn hàng. |
+| `BR-06` | Đơn đi theo trạng thái `pending` → `preparing` → `shipping` → `delivered`; khách chỉ gửi yêu cầu hủy từ `pending`, chuyển sang `cancel_requested`. Staff/Admin chỉ được duyệt thành `cancelled` hoặc từ chối về trạng thái nguồn đã ghi trong history (Slice 4 hiện là `pending`); lý do yêu cầu nằm trong dữ liệu/history đã lưu, note từ chối bắt buộc và được ghi vào history. Slice 4 không cho Staff/Admin hủy trực tiếp từ `pending`/`preparing`; không hủy từ `shipping`/`delivered`. Không đồng nhất trạng thái đơn và trạng thái thanh toán. |
+| `BR-07` | Chỉ hoàn tồn khi yêu cầu hủy được Staff/Admin chấp nhận trước khi giao; hoàn đúng số lượng mỗi biến thể và chỉ một lần. Tồn vẫn được giữ khi khách gửi yêu cầu hủy hoặc khi yêu cầu bị từ chối. Chuyển trạng thái, ghi history và hoàn tồn khi duyệt phải nguyên tử hoặc có idempotency tương đương. Đơn đã giao không dùng luồng hủy để hoàn hàng. |
 | `BR-08` | Yêu cầu đổi/trả chỉ được gửi trong 7 ngày sau `delivered_at`; yêu cầu có thể chọn từng `order_item`, kèm ảnh; đổi hàng có thể nêu `exchange_variant_id`. |
 | `BR-09` | Với hoàn tiền COD, thông tin ngân hàng cần thiết được gắn với yêu cầu trả hàng và chỉ Admin/nhân viên có quyền xử lý được xem; ghi nhận số tiền và kết quả hoàn. |
 | `BR-10` | Một dòng hàng đủ điều kiện chỉ được đánh giá một lần bởi chủ đơn; backend kiểm tra quan hệ người dùng–đơn–dòng hàng. |
 | `BR-11` | Upload ảnh phải xác thực loại/nội dung/kích thước ở server, đổi tên an toàn, không thực thi file tải lên và giới hạn quyền truy cập; chỉ ghi metadata sau khi file lưu thành công. |
+| `BR-12` | Với COD, chỉ được chuyển `payment_status` từ `unpaid` sang `paid` bằng thao tác riêng sau khi `order_status=delivered`. Chuyển đơn sang `delivered` không tự xác nhận đã thu tiền; không có đường chuyển `paid` về `unpaid`. |
 
 ## Sequence: đặt hàng COD
 
@@ -53,17 +58,13 @@ stateDiagram-v2
     preparing --> shipping: Bàn giao vận chuyển
     shipping --> delivered: Giao thành công
     pending --> cancel_requested: Customer yêu cầu hủy (Slice 3)
-    preparing --> cancel_requested: Customer yêu cầu theo policy (ngoài Slice 3)
-    cancel_requested --> cancelled: Staff/Admin chấp thuận / hủy
-    cancel_requested --> pending: Staff/Admin từ chối yêu cầu (đơn đang pending)
-    cancel_requested --> preparing: Staff/Admin từ chối yêu cầu (đơn đang preparing)
-    pending --> cancelled: Staff/Admin hủy hợp lệ
-    preparing --> cancelled: Staff/Admin hủy trước giao
+    cancel_requested --> cancelled: Staff/Admin duyệt yêu cầu (Slice 4)
+    cancel_requested --> pending: Staff/Admin từ chối; khôi phục from_status đã lưu, note bắt buộc (Slice 4)
     delivered --> [*]
     cancelled --> [*]
 ```
 
-Các chuyển trạng thái cần được giới hạn ở backend. Không có đường chuyển hủy từ `shipping`/`delivered` trong V1 mặc định; nếu cần ngoại lệ phải bổ sung quy tắc. `payment_status` là state machine riêng; thời điểm xác nhận tiền COD cần được chốt với chính sách đối soát.
+Các chuyển trạng thái cần được giới hạn ở backend. Slice 4 không có đường hủy trực tiếp do Staff/Admin khởi tạo từ `pending`/`preparing`, và không có đường hủy từ `shipping`/`delivered`. Quyết định từ chối chỉ hợp lệ khi target khớp `from_status` đã lưu trong yêu cầu; hiện API chỉ nhận yêu cầu từ `pending`. `payment_status` là state machine riêng và tuân theo `BR-12`.
 
 ## State: `return_requests.status`
 
@@ -86,10 +87,11 @@ stateDiagram-v2
 | — | Tạo đơn COD thành công | `pending` | Customer (qua backend) | Trừ tồn nguyên tử; coupon được tính lượt; thanh toán chưa thu |
 | `pending` | Xác nhận chuẩn bị | `preparing` | Staff/Admin | Không đổi tồn; không tự đánh dấu COD đã thu |
 | `preparing` | Bàn giao vận chuyển | `shipping` | Staff/Admin | Không đổi tồn; tiền COD đang chờ thu |
-| `shipping` | Xác nhận giao thành công | `delivered` | Staff/Admin/luồng giao nhận có quyền | Không hoàn tồn; cập nhật payment riêng theo chính sách COD |
-| `pending` hoặc `preparing` | Customer gửi yêu cầu hủy | `cancel_requested` | Customer | Chưa hoàn tồn ở bước gửi yêu cầu |
-| `cancel_requested` | Chấp nhận hủy | `cancelled` | Staff/Admin | Hoàn tồn đúng một lần; không thu COD nếu chưa giao |
-| `cancel_requested` | Từ chối, tiếp tục đơn | trạng thái trước khi yêu cầu | Staff/Admin | Không đổi tồn/thanh toán |
+| `shipping` | Xác nhận giao thành công | `delivered` | Staff/Admin/luồng giao nhận có quyền | Không hoàn tồn; không tự đổi payment status |
+| `pending` | Customer gửi yêu cầu hủy | `cancel_requested` | Customer | Chưa hoàn tồn; lưu lý do vào `orders.cancel_reason` và history note |
+| `cancel_requested` | Chấp nhận hủy | `cancelled` | Staff/Admin | Ghi history và hoàn tồn đúng một lần trong cùng transaction |
+| `cancel_requested` | Từ chối, tiếp tục đơn | `from_status` đã ghi trong history (hiện là `pending`) | Staff/Admin | Note từ chối bắt buộc và ghi vào history; không đổi tồn/thanh toán |
+| `delivered`, payment `unpaid` | Ghi nhận đã thu COD | payment `paid`; order status giữ `delivered` | Staff/Admin | Thao tác riêng sau giao thành công; không có reversal về `unpaid` |
 | — | Gửi yêu cầu đổi/trả đủ điều kiện | `pending` | Customer | Không tự hoàn tồn; không tự hoàn tiền |
 | `pending` | Chấp nhận yêu cầu | `approved` | Staff/Admin | Chưa tự hoàn tồn/hoàn tiền |
 | `pending` | Từ chối yêu cầu | `rejected` | Staff/Admin | Không đổi tồn/thanh toán |

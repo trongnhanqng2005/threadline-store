@@ -176,4 +176,45 @@ Runner guard bảo vệ các đường chạy PHPUnit Integration và E2E; guard
 
 ## Ranh giới triển khai production
 
-Khi triển khai thật, Nginx phục vụ build frontend (fallback về `index.html` cho `/products` và `/products/{slug}`), định tuyến `/api/` vào `backend/public/index.php` qua PHP-FPM và phục vụ `/uploads/` như tệp tĩnh. Cấu hình Nginx phải chặn truy cập hoặc thực thi PHP dưới `/uploads/`. Trước production rollout, cần chốt và triển khai kiểm soát chống thử credential tự động cho đăng nhập/đăng ký; API hiện chưa có rate limiting hoặc auth `429`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.
+Khi triển khai thật, Nginx phục vụ build frontend (fallback về `index.html` cho `/products` và `/products/{slug}`), định tuyến `/api/` vào `backend/public/index.php` qua PHP-FPM và phục vụ `/uploads/` như tệp tĩnh. Catalog upload mặc định lưu tại `backend/storage/uploads` (có thể đặt đường dẫn tuyệt đối khác bằng `UPLOAD_STORAGE_PATH`), luôn ở ngoài `backend/public`; PHP cần `upload_max_filesize` ít nhất 5 MiB và `post_max_size` lớn hơn giới hạn file (ví dụ `6M`/`7M`). Nginx phải ánh xạ chính xác thư mục này, không chấp nhận tên/path file từ request và tuyệt đối không chuyển PHP bên dưới `/uploads/` sang PHP-FPM. Ví dụ khi release nằm tại `/srv/threadline`:
+
+Đặt các location sau ở cấp cao nhất trong cùng `server {}`. Đây là pattern production chuẩn cho upload và API: regex từ chối script trong `/uploads/` đứng trước generic PHP handler; `/uploads/` là plain prefix cố ý để regex còn được kiểm tra. Không dùng `^~` cho prefix này vì Nginx sẽ bỏ qua regex location cấp server. Static location chỉ đọc từ upload storage, `try_files` kết thúc bằng `=404`, không có PHP-FPM hoặc fallback vào app.
+
+```nginx
+location ~* ^/uploads/.*\.(?:php[0-9]?|phtml|phar)(?:/|$) {
+    return 404;
+}
+
+location /uploads/ {
+    alias /srv/threadline/backend/storage/uploads/;
+    autoindex off;
+    try_files $uri =404;
+    add_header X-Content-Type-Options nosniff always;
+}
+
+location ~ \.php$ {
+    return 404;
+}
+
+location /api/ {
+    try_files $uri @api_front_controller;
+}
+
+location @api_front_controller {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME /srv/threadline/backend/public/index.php;
+    fastcgi_param SCRIPT_NAME /index.php;
+    fastcgi_pass unix:/run/php/php-fpm.sock;
+}
+```
+
+Thay alias bằng đúng đường dẫn tuyệt đối mà `UPLOAD_STORAGE_PATH` cấu hình, vẫn nằm ngoài `backend/public`. Chỉ file ảnh do upload service đặt tên UUID và kiểm MIME thật mới được phục vụ. Với file không tồn tại, static location trả `404`; không được chuyển sang front controller. API `/api/` chỉ chuyển tới `backend/public/index.php`, là PHP entry point duy nhất. Nginx location precedence được mô tả trong [tài liệu Nginx về `location`](https://nginx.org/en/docs/http/ngx_http_core_module.html#location); `alias` map URI prefix sang storage path và `try_files ... =404` kết thúc bằng status code, không internal redirect ([`alias`](https://nginx.org/en/docs/http/ngx_http_core_module.html#alias), [`try_files`](https://nginx.org/en/docs/http/ngx_http_core_module.html#try_files)).
+
+### Kiểm tra cấu hình trước deploy
+
+1. Thay alias và PHP-FPM socket bằng path/socket của release đích; xác nhận alias trỏ đúng upload directory ngoài document root và Nginx chỉ cần quyền đọc.
+2. Trên host có Nginx, chạy `sudo nginx -t`; nếu syntax check fail thì không reload.
+3. Chạy `sudo nginx -T` và kiểm tra effective `server {}`: upload-specific regex đứng trước generic PHP deny, `/uploads/` là plain prefix, static location chỉ có alias/`try_files ... =404` và không có `fastcgi_pass`, `proxy_pass`, named fallback hay fallback tới `index.php`. Xác nhận `/api/` gọi đúng named location tới `backend/public/index.php`.
+4. Sau khi cấu hình hợp lệ và review đúng release path, reload theo quy trình deploy; kiểm tra một ảnh hợp lệ đã upload trả đúng MIME cùng `X-Content-Type-Options: nosniff`, và đường dẫn file không tồn tại trả `404`.
+
+Repository không có Nginx deployment config để kiểm thử tại đây; các bước trên là yêu cầu validation khi có cấu hình release thực tế. Không báo `nginx -t` pass cho tới khi chạy lệnh trên cấu hình đích. Trước production rollout, cần chốt và triển khai kiểm soát chống thử credential tự động cho đăng nhập/đăng ký; API hiện chưa có rate limiting hoặc auth `429`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.

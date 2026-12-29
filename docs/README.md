@@ -21,10 +21,11 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 | `api/` | [02 Catalog & Cart](api/02-catalog-and-cart.md) | Hoàn thành V1 |
 | `api/` | [03 Checkout, Coupons & Orders](api/03-checkout-coupons-and-orders.md) | Hoàn thành V1 |
 | `api/` | [04 Returns & Reviews](api/04-returns-and-reviews.md) | Hoàn thành V1 |
-| `api/` | [05 Admin Backoffice](api/05-admin-backoffice.md) | Hoàn thành V1 |
+| `api/` | [05 Admin Backoffice](api/05-admin-backoffice.md) | Contract V1; order operations slice đang được triển khai |
 | `specs/` | [Lát cắt 1](specs/slice-1-catalog.md) | Dữ liệu demo, catalog công khai và storefront |
 | `specs/` | [Lát cắt 2](specs/slice-2-auth-addresses.md) | Tài khoản, hồ sơ, sổ địa chỉ, test guard và nghiệm thu Slice 2; trạng thái review/test cần đối chiếu bằng chứng |
 | `specs/` | [Lát cắt 3](specs/slice-3-cart-checkout.md) | Giỏ hàng, checkout COD và đơn hàng của khách; coupon và duyệt hủy thuộc phạm vi sau |
+| `specs/` | [Lát cắt 4](specs/slice-4-admin-core.md) | Đặc tả Admin lõi; order API/UI đã có phần triển khai, catalog và kiểm chứng đầy đủ còn mở |
 | `design/` | [Design System](design/design-system.md) | Đã duyệt cho storefront; page override Slice 3 được liên kết trong tài liệu |
 | `operations/` | [README](operations/README.md) | Tách DB dev/test Laragon, guard PHPUnit/E2E, smoke API và CI |
 
@@ -44,3 +45,4 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 1. Product requirements và business rules V1 đã được ghi tại `product/`.
 2. ERD/data dictionary đã đối chiếu DBML V1.1; kiến trúc topology/backend/frontend đã được ghi tại `architecture/`.
 3. API Contract V1 đã được ghi tại `api/`. Lát cắt 1 hiện thực hóa health, catalog công khai và thông tin cửa hàng. Lát cắt 2 hiện thực hóa đăng ký/đăng nhập, hồ sơ và sổ địa chỉ; quên/đặt lại mật khẩu qua email chưa được triển khai. Lát cắt 3 đặc tả giỏ hàng, checkout COD và đơn của khách tại [spec](specs/slice-3-cart-checkout.md); coupon và thao tác duyệt hủy của nhân viên vẫn thuộc phạm vi sau.
+4. Lát cắt 4 đặc tả catalog quản trị, trạng thái/hủy đơn và COD tại [spec](specs/slice-4-admin-core.md). Branch hiện có triển khai ban đầu cho order operations và route/UI admin; catalog CRUD/upload, kiểm thử bao phủ hợp đồng và kiểm chứng runtime chưa hoàn tất.

@@ -18,9 +18,11 @@ function RedirectToLogin() {
 export function ProtectedRoute({
   children,
   customerOnly = false,
+  staffOnly = false,
 }: {
   children: ReactNode;
   customerOnly?: boolean;
+  staffOnly?: boolean;
 }) {
   const { status, user, retryCurrentUser } = useAuth();
 
@@ -65,6 +67,14 @@ export function ProtectedRoute({
     return (
       <div className="py-16 sm:py-24">
         <CatalogMessage title="Không có quyền truy cập" message="Sổ địa chỉ chỉ dành cho khách hàng." role="alert" />
+      </div>
+    );
+  }
+
+  if (staffOnly && !["staff", "admin"].includes(user?.role_code ?? "")) {
+    return (
+      <div className="py-16 sm:py-24">
+        <CatalogMessage title="Không có quyền truy cập" message="Khu vực quản trị chỉ dành cho nhân viên và quản trị viên." role="alert" />
       </div>
     );
   }
