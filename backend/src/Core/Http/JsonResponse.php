@@ -12,14 +12,19 @@ final readonly class JsonResponse
     {
     }
 
-    public static function success(array $data, array $meta = []): self
+    public static function success(array $data, array $meta = [], int $status = 200): self
     {
-        return new self(200, [
+        return new self($status, [
             'success' => true,
             'data' => $data,
             'error' => null,
             'meta' => $meta === [] ? new stdClass() : $meta,
         ]);
+    }
+
+    public static function created(array $data): self
+    {
+        return self::success($data, [], 201);
     }
 
     public static function validationError(array $fields): self

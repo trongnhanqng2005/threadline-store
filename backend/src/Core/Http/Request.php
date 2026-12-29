@@ -11,6 +11,7 @@ final readonly class Request
         public string $path,
         private array $headers,
         public array $query = [],
+        public array $body = [],
     ) {
     }
 
@@ -23,11 +24,22 @@ final readonly class Request
             }
         }
 
+        $rawBody = file_get_contents('php://input');
+        $body = [];
+        if ($rawBody !== false && trim($rawBody) !== '') {
+            $decoded = json_decode($rawBody, true);
+            if (!is_array($decoded)) {
+                throw new \App\Core\Exception\BadRequestException();
+            }
+            $body = $decoded;
+        }
+
         return new self(
             strtoupper($_SERVER['REQUEST_METHOD'] ?? 'GET'),
             explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0],
             $headers,
             $_GET,
+            $body,
         );
     }
 

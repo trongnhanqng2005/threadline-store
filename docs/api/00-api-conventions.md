@@ -45,7 +45,7 @@ Lỗi:
 - Private endpoint gửi `Authorization: Bearer <access_token>`.
 - Role lưu trong `roles.code`: `customer`, `staff`, `admin`. `guest` là caller chưa xác thực, không phải role row.
 - Không tin role từ request body. Backend xác minh JWT, role hiện hành/active user và quyền endpoint; ownership phải kiểm tra theo `users.id`.
-- `POST /auth/logout` xóa token phía client. Schema V1.1 không có bảng session/revocation/refresh token; token bị đánh cắp còn hiệu lực tới expiry. Access-token TTL và signing-key policy phải cấu hình ở deployment/API implementation.
+- `POST /auth/logout` xóa token phía client. Schema V1.1 không có bảng session/revocation/refresh token; token bị đánh cắp còn hiệu lực tới expiry nếu user chưa bị khóa. Implementation yêu cầu `JWT_SECRET` tối thiểu 32 bytes và dùng `JWT_TTL_SECONDS` (mặc định 3600 giây); hướng dẫn local ở [Operations](../operations/README.md).
 - JWT không dùng cookie; vì vậy không bật CORS credentials. Production chỉ HTTPS.
 
 ## Phân trang, tìm kiếm, lọc, sắp xếp
@@ -75,11 +75,11 @@ Tìm kiếm dùng `q`; filter và `sort_by` chỉ nhận allowlist endpoint côn
 | HTTP | Dùng khi | Error codes thường gặp |
 |---|---|---|
 | `400` | JSON/multipart malformed hoặc request protocol sai | `BAD_REQUEST`, `MALFORMED_JSON` |
-| `401` | Thiếu/hết hạn/sai JWT hoặc credential không hợp lệ | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED`, `RESET_TOKEN_INVALID` |
+| `401` | Thiếu/hết hạn/sai JWT hoặc credential không hợp lệ | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` |
 | `403` | Đã xác thực nhưng sai role/khóa tài khoản | `FORBIDDEN`, `ACCOUNT_LOCKED` |
 | `404` | Resource không tồn tại hoặc không thuộc caller | `NOT_FOUND` |
 | `405` | Route tồn tại nhưng không hỗ trợ phương thức | `METHOD_NOT_ALLOWED` |
-| `409` | Trạng thái hiện tại/unique/quota conflict | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `DUPLICATE_SKU`, `OUT_OF_STOCK`, `COUPON_LIMIT_REACHED`, `RETURN_WINDOW_CLOSED`, `INVALID_STATE_TRANSITION`, `RESET_TOKEN_USED`, `REVIEW_ALREADY_EXISTS`, `VARIANT_COMBINATION_EXISTS`, `RESOURCE_IN_USE`, `SELF_ROLE_CHANGE_FORBIDDEN`, `LAST_ACTIVE_ADMIN_REQUIRED` |
+| `409` | Trạng thái hiện tại/unique/quota conflict | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `DUPLICATE_SKU`, `OUT_OF_STOCK`, `COUPON_LIMIT_REACHED`, `RETURN_WINDOW_CLOSED`, `INVALID_STATE_TRANSITION`, `REVIEW_ALREADY_EXISTS`, `VARIANT_COMBINATION_EXISTS`, `RESOURCE_IN_USE`, `SELF_ROLE_CHANGE_FORBIDDEN`, `LAST_ACTIVE_ADMIN_REQUIRED` |
 | `413` | File vượt giới hạn | `FILE_TOO_LARGE` |
 | `422` | Field hợp lệ về cú pháp nhưng sai validation/điều kiện nghiệp vụ | `VALIDATION_ERROR`, `COUPON_INVALID`, `REVIEW_NOT_ELIGIBLE`, `FILE_INVALID` |
 | `500` | Lỗi ngoài dự kiến | `INTERNAL_ERROR` |

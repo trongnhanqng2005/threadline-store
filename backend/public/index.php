@@ -8,6 +8,15 @@ use App\Core\Http\JsonResponse;
 use App\Core\Http\Request;
 use App\Core\Http\Router;
 use App\Core\Middleware\CorsMiddleware;
+use App\Core\Middleware\AuthMiddleware;
+use App\Core\Middleware\RoleMiddleware;
+use App\Core\Security\TokenService;
+use App\Modules\Auth\Controller\AuthController;
+use App\Modules\Auth\Repository\AuthRepository;
+use App\Modules\Auth\Service\AuthService;
+use App\Modules\Customer\Controller\AddressController;
+use App\Modules\Customer\Repository\AddressRepository;
+use App\Modules\Customer\Service\AddressService;
 use App\Modules\Catalog\Controller\CatalogController;
 use App\Modules\Catalog\Repository\CatalogRepository;
 use App\Modules\Catalog\Service\CatalogService;
@@ -34,6 +43,59 @@ $router->get('/api/v1/health', static function () use ($database): JsonResponse 
 });
 
 $catalogController = new CatalogController(new CatalogService(new CatalogRepository($database->connection())));
+$authRepository = new AuthRepository($database->connection());
+$tokenService = new TokenService();
+$authController = new AuthController(new AuthService($authRepository, $tokenService));
+$addressController = new AddressController(new AddressService(new AddressRepository($database->connection())));
+$authMiddleware = new AuthMiddleware($tokenService, $authRepository, new RoleMiddleware());
+
+$router->post('/api/v1/auth/register', static fn (Request $request): JsonResponse => $authController->register($request));
+$router->post('/api/v1/auth/login', static fn (Request $request): JsonResponse => $authController->login($request));
+$router->post('/api/v1/auth/logout', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer', 'staff', 'admin'],
+    static fn (): JsonResponse => $authController->logout(),
+));
+$router->get('/api/v1/me', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer', 'staff', 'admin'],
+    static fn (array $user): JsonResponse => $authController->profile($user),
+));
+$router->patch('/api/v1/me', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer', 'staff', 'admin'],
+    static fn (array $user): JsonResponse => $authController->updateProfile($user, $request),
+));
+$router->get('/api/v1/me/addresses', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer'],
+    static fn (array $user): JsonResponse => $addressController->list($user, $request),
+));
+$router->post('/api/v1/me/addresses', static fn (Request $request): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer'],
+    static fn (array $user): JsonResponse => $addressController->create($user, $request),
+));
+$router->get('/api/v1/me/addresses/{address_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer'],
+    static fn (array $user): JsonResponse => $addressController->get($user, $params),
+));
+$router->patch('/api/v1/me/addresses/{address_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer'],
+    static fn (array $user): JsonResponse => $addressController->update($user, $request, $params),
+));
+$router->put('/api/v1/me/addresses/{address_id}/default', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer'],
+    static fn (array $user): JsonResponse => $addressController->setDefault($user, $params),
+));
+$router->delete('/api/v1/me/addresses/{address_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
+    $request,
+    ['customer'],
+    static fn (array $user): JsonResponse => $addressController->delete($user, $params),
+));
 $router->get('/api/v1/categories', static fn (Request $request): JsonResponse => $catalogController->categories($request));
 $router->get('/api/v1/colors', static fn (): JsonResponse => $catalogController->colors());
 $router->get('/api/v1/sizes', static fn (Request $request): JsonResponse => $catalogController->sizes($request));

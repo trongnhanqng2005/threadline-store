@@ -23,9 +23,11 @@ mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_test -e "source database/migrations/002_seed_demo_data.sql"
 ```
 
-Chỉ chạy [seed 002](../../database/migrations/002_seed_demo_data.sql) trên database demo hoặc kiểm thử riêng. Có thể chạy lại 002 để nạp lại dữ liệu mẫu mà không tạo bản ghi trùng. Seed gồm 10 sản phẩm, ảnh WebP theo màu và biến thể hết hàng `TEE-INK-M`. Khi chạy lại, seed nâng cấp URL SVG gốc của ảnh demo sang WebP; URL ảnh tùy chỉnh và ảnh khác được giữ nguyên. Các upsert sản phẩm/biến thể vẫn áp dụng lại giá trị demo như trước. Hai tài khoản `admin@threadline.local` và `customer@threadline.local` dùng mật khẩu demo `ThreadlineDemo!2026`. Chưa có chức năng đăng nhập. Không nạp seed lên production.
+Chỉ chạy [seed 002](../../database/migrations/002_seed_demo_data.sql) trên database demo hoặc kiểm thử riêng. Có thể chạy lại 002 để nạp lại dữ liệu mẫu mà không tạo bản ghi trùng. Seed gồm 10 sản phẩm, ảnh WebP theo màu và biến thể hết hàng `TEE-INK-M`. Khi chạy lại, seed nâng cấp URL SVG gốc của ảnh demo sang WebP; URL ảnh tùy chỉnh và ảnh khác được giữ nguyên. Các upsert sản phẩm/biến thể vẫn áp dụng lại giá trị demo như trước. Hai tài khoản `admin@threadline.local` và `customer@threadline.local` dùng mật khẩu demo `ThreadlineDemo!2026` để đăng nhập local/test. Không nạp seed hoặc dùng credential demo trên production.
 
-Chép `backend/.env.example` thành `backend/.env` và điền `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` và `DB_PASSWORD` bằng thông tin của database local. Dùng tài khoản ứng dụng riêng với quyền tối thiểu. PHPUnit dùng cùng cấu hình DB để xác minh kết nối PDO. Trong một terminal, chạy từ gốc dự án:
+Chép `backend/.env.example` thành `backend/.env` và điền `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` và `DB_PASSWORD` bằng thông tin của database local. Tạo một `JWT_SECRET` ngẫu nhiên, riêng cho môi trường, tối thiểu 32 bytes; có thể tạo chuỗi hex bằng `openssl rand -hex 32`. Giá trị `JWT_SECRET=replace-me` trong file mẫu là placeholder không hợp lệ và sẽ làm ứng dụng từ chối khởi động. `JWT_TTL_SECONDS` là tùy chọn, mặc định 3600 giây. Không dùng lại secret giữa local, CI và production. Dùng tài khoản ứng dụng riêng với quyền tối thiểu.
+
+Từ gốc dự án, tạo database kiểm thử riêng và nạp migration/seed như trên. PHPUnit integration gửi request qua HTTP và ghi user/address test vào MySQL thật; các hàng user tạo ngẫu nhiên còn lại sau test, nên dùng database có thể bỏ và không dùng production hay database có dữ liệu cần giữ. Dùng cùng cấu hình DB để xác minh kết nối PDO. Trong một terminal, chạy từ gốc dự án:
 
 ```powershell
 $public = (Resolve-Path backend/public).Path
@@ -45,8 +47,10 @@ npm --prefix frontend run build
 npm --prefix frontend run test:e2e
 ```
 
-PHPUnit kiểm tra health và API catalog qua HTTP với MySQL thật. Dùng cùng database kiểm thử cho PHPUnit và PHP server. Test ẩn sản phẩm cần quyền SELECT, INSERT và DELETE để tạo rồi dọn các bản ghi tạm trong categories, products và product_variants. Playwright khởi động Vite trên cổng `4173` và kiểm tra luồng chọn sản phẩm, màu, size và trạng thái hết hàng trên Chromium. Cache và báo cáo nằm trong `.artifacts/`. GitHub Actions chạy trên push vào `main` và PR hướng tới `main`, lưu báo cáo và log nếu thất bại.
+PHPUnit chạy health, catalog và integration auth/profile/address qua HTTP với MySQL thật; auth tests tạo user và address records trên database, nên dùng database disposable. Test ẩn sản phẩm cần quyền SELECT, INSERT và DELETE để tạo rồi dọn các bản ghi tạm trong categories, products và product_variants. Playwright khởi động Vite trên cổng `4173` và kiểm tra Chromium E2E cho storefront và account flows. Cache và báo cáo nằm trong `.artifacts/`.
+
+GitHub Actions chạy trên push vào `main` và PR hướng tới `main`: job dùng MySQL 8.4, sinh JWT secret tạm thời cho run, lint PHP, chạy integration tests, build frontend và chạy Playwright Chromium; report/log được lưu khi workflow thất bại. Xem [Spec Slice 2](../specs/slice-2-auth-addresses.md) và [Auth & Customer API](../api/01-auth-and-customer.md) để biết contract.
 
 ## Ranh giới triển khai
 
-Khi triển khai thật, Nginx phục vụ build frontend (fallback về `index.html` cho `/products` và `/products/{slug}`), định tuyến `/api/` vào `backend/public/index.php` qua PHP-FPM và phục vụ `/uploads/` như tệp tĩnh. Cấu hình Nginx phải chặn truy cập hoặc thực thi PHP dưới `/uploads/`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.
+Khi triển khai thật, Nginx phục vụ build frontend (fallback về `index.html` cho `/products` và `/products/{slug}`), định tuyến `/api/` vào `backend/public/index.php` qua PHP-FPM và phục vụ `/uploads/` như tệp tĩnh. Cấu hình Nginx phải chặn truy cập hoặc thực thi PHP dưới `/uploads/`. Trước production rollout, cần chốt và triển khai kiểm soát chống thử credential tự động cho đăng nhập/đăng ký; API hiện chưa có rate limiting hoặc auth `429`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.

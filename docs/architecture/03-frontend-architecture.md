@@ -68,7 +68,8 @@ React Query quản lý dữ liệu API; state cục bộ UI (drawer, selected ta
 
 - Một `api-client` tập trung base URL, JSON serialization, response envelope và error normalization `{ success, data, error, meta }`.
 - Khi có access token, gắn `Authorization: Bearer <token>`; không gắn token vào URL. Xử lý `401` tập trung (clear auth state và chuyển luồng đăng nhập); không retry mutation mù.
-- Access token giữ trong memory của ứng dụng mặc định, không persist bearer token vào `localStorage`. Token lifetime/refresh/revocation phải khớp API contract; hiện chưa giả định refresh endpoint hay bảng token.
+- Access token lưu trong `sessionStorage` cùng `expires_at` để phiên tồn tại qua reload trong cùng tab; storage được cô lập theo browsing context và không có cơ chế đồng bộ phiên liên tab. Khi reload, app xác minh token bằng `GET /api/v1/me` trước khi render route bảo vệ. Khi token hết hạn, API trả `401` hoặc người dùng logout, app xóa token và auth state; logout vẫn xóa phiên local nếu API không xác nhận được.
+- `sessionStorage` cho phép JavaScript cùng origin đọc token nên vẫn chịu rủi ro XSS. Không dùng `localStorage`, cookie session hay refresh token; server không có token revocation store, nên token bị lộ vẫn dùng được tới expiry nếu user chưa bị khóa. Lý do và trade-off được ghi tại [ADR-005](adr/ADR-005-session-storage-for-access-token.md).
 - Vite proxy cả `/api` và `/uploads` đến `BACKEND_PROXY_TARGET` khi chạy development. API client dùng `VITE_API_BASE_URL=/api/v1` để giữ same-origin. Nginx xử lý hai prefix đó ở production.
 - Smoke test Playwright khởi động Vite, mở App Shell bằng Chromium và kiểm tra phản hồi API thật qua proxy, trạng thái kết nối, lỗi Console và lỗi trang. Xem [hướng dẫn chạy](../operations/README.md).
 

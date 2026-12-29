@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Core;
 
 use App\Core\Exception\ValidationException;
+use App\Core\Exception\ApiException;
+use App\Core\Exception\BadRequestException;
 use App\Core\Http\JsonResponse;
 use PDOException;
 use Throwable;
@@ -15,6 +17,16 @@ final class ExceptionHandler
     {
         if ($exception instanceof ValidationException) {
             JsonResponse::validationError($exception->fields)->send();
+            return;
+        }
+
+        if ($exception instanceof ApiException) {
+            JsonResponse::error($exception->status, $exception->errorCode, $exception->getMessage())->send();
+            return;
+        }
+
+        if ($exception instanceof BadRequestException) {
+            JsonResponse::error(400, 'MALFORMED_JSON', 'JSON request không hợp lệ.')->send();
             return;
         }
 

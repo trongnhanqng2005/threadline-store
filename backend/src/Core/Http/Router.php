@@ -13,7 +13,32 @@ final class Router
 
     public function get(string $path, Closure $handler): void
     {
-        $this->routes[$path]['GET'] = $handler;
+        $this->add('GET', $path, $handler);
+    }
+
+    public function post(string $path, Closure $handler): void
+    {
+        $this->add('POST', $path, $handler);
+    }
+
+    public function patch(string $path, Closure $handler): void
+    {
+        $this->add('PATCH', $path, $handler);
+    }
+
+    public function put(string $path, Closure $handler): void
+    {
+        $this->add('PUT', $path, $handler);
+    }
+
+    public function delete(string $path, Closure $handler): void
+    {
+        $this->add('DELETE', $path, $handler);
+    }
+
+    private function add(string $method, string $path, Closure $handler): void
+    {
+        $this->routes[$path][$method] = $handler;
     }
 
     public function methodsFor(string $path): array

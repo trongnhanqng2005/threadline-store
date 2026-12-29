@@ -60,6 +60,9 @@ jobs:
           extensions: curl, pdo_mysql
           tools: composer:v2
 
+      - name: Generate ephemeral JWT secret
+        run: echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
