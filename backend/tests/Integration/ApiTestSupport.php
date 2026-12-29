@@ -7,7 +7,7 @@ trait ApiTestSupport
     /** @return array{status: int, body: string, json: array<string, mixed>} */
     protected function request(string $path, string $method = 'GET', ?array $json = null, array $headers = []): array
     {
-        $baseUrl = getenv('HEALTH_TEST_BASE_URL') ?: 'http://127.0.0.1:18080';
+        $baseUrl = getenv('HEALTH_TEST_BASE_URL') ?: 'http://127.0.0.1:18082';
         $curl = curl_init(rtrim($baseUrl, '/') . $path);
         self::assertNotFalse($curl);
         curl_setopt_array($curl, [

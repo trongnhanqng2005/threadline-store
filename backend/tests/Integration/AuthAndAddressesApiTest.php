@@ -77,6 +77,29 @@ final class AuthAndAddressesApiTest extends TestCase
         self::assertSame('ACCOUNT_LOCKED', $locked['json']['error']['code']);
     }
 
+    public function testLoginRememberMeRequiresJsonBooleanAndReturnsMatchingTokenExpiry(): void
+    {
+        $registered = $this->registerUser(bin2hex(random_bytes(6)));
+        $base = ['email' => $registered['user']['email'], 'password' => 'StrongPass123!'];
+
+        foreach (['true', 1, null] as $invalidRememberMe) {
+            $invalid = $this->request('/api/v1/auth/login', 'POST', $base + ['remember_me' => $invalidRememberMe]);
+            self::assertSame(422, $invalid['status'], $invalid['body']);
+            self::assertSame('VALIDATION_ERROR', $invalid['json']['error']['code']);
+        }
+
+        $secret = getenv('JWT_SECRET') ?: ($_ENV['JWT_SECRET'] ?? null);
+        self::assertIsString($secret);
+        foreach ([[$base, 3600], [$base + ['remember_me' => false], 3600], [$base + ['remember_me' => true], 604800]] as [$input, $expectedTtl]) {
+            $response = $this->request('/api/v1/auth/login', 'POST', $input);
+            self::assertSame(200, $response['status'], $response['body']);
+            $claims = JWT::decode($response['json']['data']['access_token'], new Firebase\JWT\Key($secret, 'HS256'));
+            self::assertSame((int) $claims->exp, strtotime($response['json']['data']['expires_at']));
+            self::assertGreaterThanOrEqual(time() + $expectedTtl - 1, $claims->exp);
+            self::assertLessThanOrEqual(time() + $expectedTtl + 1, $claims->exp);
+        }
+    }
+
     public function testBearerJwtMissingInvalidAndExpiredAreRejectedAndValidTokenLoadsCurrentUser(): void
     {
         $missing = $this->request('/api/v1/me');

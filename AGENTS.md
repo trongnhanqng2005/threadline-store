@@ -1,3 +1,5 @@
+Read CONSTRAINTS.md before writing code. Do not weaken it to make a change pass.
+
 # Hướng dẫn làm việc cho threadline-store
 
 ## Bắt đầu công việc
@@ -5,6 +7,12 @@
 - Đọc `docs/README.md` trước để xác định phạm vi rồi chỉ đọc các tài liệu liên quan trực tiếp đến nhiệm vụ.
 - Luôn đọc `CONSTRAINTS.md` trước khi thiết kế hoặc sửa code. Áp dụng các ràng buộc cứng trong tệp này.
 - Trong kế hoạch và báo cáo, phân biệt quyết định đã xác nhận, đề xuất mới và câu hỏi còn mở.
+
+### Work Order và ủy quyền
+
+- Với công việc nhiều bước hoặc được ủy quyền, orchestrator chịu trách nhiệm đọc bối cảnh liên quan và viết Work Order có mục tiêu, đường dẫn/tệp cần đọc hoặc sửa, ràng buộc cứng, skill bắt buộc, tiêu chí nghiệm thu và cách kiểm chứng. Không chuyển một yêu cầu cụt lủn cho executor rồi xem đó là kế hoạch.
+- Khi Work Order chỉ định `gpt-6-luna` và runtime hỗ trợ model đó, Luna là executor; một lượt Luna verifier độc lập phải kiểm tra kết quả và bằng chứng. Orchestrator kiểm soát diff và báo cáo cuối. Verifier phải tách khỏi lượt triển khai; nếu runtime không hỗ trợ model được yêu cầu hoặc không cung cấp verifier độc lập, nêu rõ giới hạn thay vì tự nhận đã xác minh.
+- Báo model và effort được yêu cầu trong Work Order. Báo thêm model/effort thực tế chỉ khi runtime metadata cho phép quan sát; nếu không, nói rõ metadata không khả dụng và không suy đoán.
 
 ## Kiến trúc monorepo
 
@@ -27,9 +35,24 @@
 
 Mọi tác vụ thiết kế, triển khai hoặc review giao diện phải bắt đầu bằng skill `ui-ux-pro-max`. Chỉ bộ bảy skill từ [`nextlevelbuilder/ui-ux-pro-max-skill`](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill) được quyết định và triển khai UI/UX, layout, màu, typography, design tokens, component, styling, hình ảnh, thương hiệu và banner. Cấm dùng skill từ [`addyosmani/agent-skills`](https://github.com/addyosmani/agent-skills) hoặc bộ khác để quyết định, triển khai hoặc duyệt thẩm mỹ giao diện.
 
-- Trước khi viết JSX hoặc CSS cho giao diện, đọc [Design System của dự án](docs/design/design-system.md). Khi làm trang mới hoặc đổi hướng thị giác, dùng `ui-ux-pro-max` với `--design-system` để đối chiếu hướng thiết kế với thương hiệu Threadline. Dùng `design-system` để ghi lại các quyết định cần bổ sung trong tài liệu hiện có, gồm phân cấp thị giác, typography, màu, spacing, hình ảnh, token, component, trạng thái và responsive. Hoàn tất bước này trước khi triển khai.
-- Dùng `ui-styling` để triển khai theo Design System bằng Tailwind CSS và shadcn/ui, ưu tiên token ngữ nghĩa và component dùng chung. Sau khi triển khai, đối chiếu trên trình duyệt ở cả desktop và mobile. Kiểm tra bố cục, phân cấp thị giác, hình ảnh và các trạng thái tương tác có thể thấy. Dùng bộ UI UX Pro Max để quyết định các chỉnh sửa từ kết quả kiểm tra.
-- Dùng `brand` cho nhận diện và giọng điệu thương hiệu, `banner-design` cho banner cửa hàng và chiến dịch, `slides` cho bài trình bày HTML. Dùng `design` để định hướng công việc cần nhiều chuyên môn trong bộ hoặc để xử lý logo, icon và tài sản nhận diện. Ưu tiên skill chuyên trách khi đầu ra đã rõ.
+- Trước khi viết JSX hoặc CSS, đọc [Design System của dự án](docs/design/design-system.md), `frontend/package.json`, `design-system/threadline-store/MASTER.md`, override của trang nếu có và component liên quan. Kế thừa Master hiện có; không ghi đè quyết định thiết kế đã lưu.
+- Mọi trang mới hoặc sửa phải hoàn tất đủ năm bước trước khi chốt UI:
+  1. **Analyze:** kiểm tra stack/package, Master, page override và component hiện có.
+  2. **Inherit:** đối chiếu hướng thiết kế với `design-system/threadline-store/MASTER.md`; Master là nguồn chuẩn chung.
+  3. **Persist page override:** từ project root chạy CLI thực tế `.agents/skills/ui-ux-pro-max/scripts/search.py` với query vị trí, `--design-system --persist --page "<ten-trang>" --project-name "Threadline Store" --output-dir $projectRoot`. Ví dụ:
+     ```powershell
+     $projectRoot = (Resolve-Path .).Path
+     python .agents/skills/ui-ux-pro-max/scripts/search.py "clothing storefront account registration responsive form" --design-system --persist --page "auth" --project-name "Threadline Store" --output-dir $projectRoot
+     ```
+     CLI xác nhận `--page` cần `--persist`, các cờ lưu cần `--design-system`; file Master/page đã tồn tại sẽ được bỏ qua nếu không có `--force`. Không dùng `--force` nếu chưa được người dùng cho phép.
+  4. **UX evidence:** chạy hai truy vấn riêng; CLI không cho kết hợp `--domain` với `--stack`:
+     ```powershell
+     python .agents/skills/ui-ux-pro-max/scripts/search.py "accessible auth form validation focus" --domain ux
+     python .agents/skills/ui-ux-pro-max/scripts/search.py "React auth form state validation" --stack react
+     ```
+     Ghi checklist UX cụ thể và kết quả truy vấn vào `design-system/threadline-store/pages/<ten-trang>.md`; checklist phải bao gồm trạng thái và tương tác của trang, không chỉ các quy tắc chung.
+  5. **Implement and review:** triển khai bằng `ui-styling` theo token/component hiện có. Design Reviewer độc lập đối chiếu checklist với tương tác thật, gồm hiện/ẩn mật khẩu khi có, keyboard/focus, validation/error/loading state và tính nhất quán thương hiệu. Kiểm tra trên trình duyệt ở desktop và mobile; Console sạch không thay thế review tương tác.
+- Dùng `design-system` để ghi lại quyết định cần bổ sung trong tài liệu hiện có: phân cấp thị giác, typography, màu, spacing, hình ảnh, token, component, trạng thái và responsive. Dùng `brand` cho nhận diện/giọng điệu, `banner-design` cho banner chiến dịch, `slides` cho bài trình bày HTML, và `design` cho công việc cần nhiều chuyên môn trong bộ hoặc xử lý logo/icon. Các skill ngoài bộ bảy chỉ được quan sát/đo/đối chiếu lỗi giao diện, không quyết định thẩm mỹ.
 
 ### Kiểm tra và chẩn đoán trình duyệt
 
@@ -41,14 +64,14 @@ Các skill ngoài bộ thiết kế chỉ được quan sát, đo đạc, đối
 
 ### Đặc tả, triển khai và review
 
-- Khi yêu cầu còn mơ hồ, dùng `interview-me` để làm rõ hoặc `idea-refine` để cân nhắc phương án. Dùng `spec-driven-development` chốt yêu cầu và tiêu chí nghiệm thu, rồi dùng `planning-and-task-breakdown` chia việc khi có nhiều bước phụ thuộc.
-- Dùng `api-and-interface-design` cho hợp đồng API và ranh giới module. Dùng `incremental-implementation` để triển khai theo lát cắt. Dùng `test-driven-development` khi cần kiểm chứng logic backend, API hoặc hành vi chức năng. TDD là tùy chọn với logic frontend cần bảo vệ khỏi hồi quy. Thiết kế, bố cục, typography, token và styling dùng Design System và kiểm tra trực quan trên trình duyệt, không bắt buộc TDD hay test mới chỉ vì thay đổi thẩm mỹ. Dùng `debugging-and-error-recovery` để tìm nguyên nhân lỗi, `performance-optimization` cho hiệu năng tổng thể và `debug-optimize-lcp` khi cần đo riêng LCP trên trình duyệt.
-- Dùng `code-review-and-quality` để review kỹ thuật và hành vi. Review thiết kế giao diện dùng bộ UI UX Pro Max và quy trình ở trên. Bổ sung `security-and-hardening` cho phần bảo mật và `doubt-driven-development` khi cần phản biện giả định có ảnh hưởng lớn. Dùng `code-simplification` khi phạm vi cho phép làm rõ mã mà vẫn giữ hành vi.
-- Dùng `git-workflow-and-versioning` cho thao tác Git, `ci-cd-and-automation` cho pipeline và `shipping-and-launch` cho kiểm tra trước khi phát hành. Các skill này áp dụng theo yêu cầu công việc và theo giới hạn về UI ở trên.
+- Hai collection có tên repo là `addyosmani/agent-skills` và `nextlevelbuilder/ui-ux-pro-max-skill`; trong workspace phải gọi các skill thực tế tương ứng ở `.agents/skills/`, không dùng tên collection hay slash command không tồn tại như skill. Với feature/bug code, dùng trình tự: đọc `CONSTRAINTS.md` → `interview-me` khi còn điểm mơ hồ/quyết định UX cần người dùng chốt → `spec-driven-development` → `planning-and-task-breakdown` (khi có nhiều bước, lập Work Order chi tiết trước khi giao) → `incremental-implementation` → `code-simplification` → chạy đủ Unit + Integration + E2E → review kỹ thuật bằng `code-review-and-quality` và rà bảo mật bằng `security-and-hardening` ở hai lượt độc lập → `shipping-and-launch` khi chuẩn bị phát hành. Skill engineering chỉ định nghĩa yêu cầu/hành vi kỹ thuật; mọi quyết định thẩm mỹ thuộc bộ bảy UI/UX.
+- Dùng `api-and-interface-design` cho hợp đồng API và ranh giới module. Dùng `test-driven-development` khi cần kiểm chứng logic backend/API/hành vi chức năng. TDD là tùy chọn với logic frontend cần bảo vệ khỏi hồi quy; không yêu cầu test mới chỉ vì thay đổi thẩm mỹ. Dùng `debugging-and-error-recovery` để tìm nguyên nhân lỗi, `performance-optimization` cho hiệu năng tổng thể và `debug-optimize-lcp` khi cần đo riêng LCP trên trình duyệt.
+- Dùng `doubt-driven-development` khi cần phản biện giả định có ảnh hưởng lớn. Dùng `git-workflow-and-versioning` cho thao tác Git, `ci-cd-and-automation` cho pipeline. Các skill này áp dụng theo yêu cầu công việc và theo giới hạn về UI ở trên.
 
 ## Báo cáo kết quả
 
-- Ưu tiên integration test qua API backend và MySQL thật, cùng E2E test Playwright trên trình duyệt thật. Chỉ dùng unit test khi cần cho hàm tính toán thuần phức tạp.
+- Giữ đủ Unit, Integration (HTTP + MySQL thật) và E2E (Playwright Chromium) cho lát cắt. Đặc biệt thêm Unit test kỹ cho logic thuần quan trọng; không thay đổi chuẩn này theo suite hiện có.
 - Khi thay đổi tính năng, hành vi người dùng, quy tắc nghiệp vụ, API, dữ liệu hoặc schema, hoặc cách chạy, test hay triển khai, cập nhật các tệp liên quan trong `docs/`. Cuối báo cáo hoàn thành, liệt kê các tài liệu đã sửa hoặc giải thích vì sao không cần sửa.
 - Chỉ báo hoàn thành sau khi có bằng chứng kiểm tra thực tế phù hợp với thay đổi. Ví dụ, chạy `php -l` cho tệp PHP đã sửa, kiểm thử API khi sửa endpoint, hoặc kiểm tra build và Console khi sửa frontend.
 - Ghi rõ phép kiểm tra đã chạy, kết quả và lý do cho mọi phần chưa thể xác minh.
+- Dùng hướng dẫn database/test separation trong `CONSTRAINTS.md` và `docs/operations/README.md`. Không coi sự tồn tại của lệnh Composer/CI là bằng chứng rằng Unit đã chạy hoặc test đang dùng database an toàn.

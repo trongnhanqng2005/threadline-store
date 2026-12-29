@@ -11,6 +11,7 @@ export type RegisterInput = {
 export type LoginInput = {
   email: string;
   password: string;
+  remember_me: boolean;
 };
 
 export function register(input: RegisterInput) {

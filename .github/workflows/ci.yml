@@ -15,14 +15,14 @@ concurrency:
 
 jobs:
   catalog-quality-gates:
-    name: PHP, MySQL, build and Playwright
+    name: Unit, Integration, Build and Playwright E2E
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
       mysql:
         image: mysql:8.4
         env:
-          MYSQL_DATABASE: threadline_test
+          MYSQL_DATABASE: threadline_store_test
           MYSQL_ROOT_PASSWORD: ci-root-password
           MYSQL_ROOT_HOST: '%'
         ports:
@@ -36,11 +36,11 @@ jobs:
     env:
       DB_HOST: 127.0.0.1
       DB_PORT: 3306
-      DB_DATABASE: threadline_test
+      DB_DATABASE: threadline_store_test
       DB_USERNAME: root
       DB_PASSWORD: ci-root-password
       MYSQL_PWD: ci-root-password
-      HEALTH_TEST_BASE_URL: http://127.0.0.1:18080
+      HEALTH_TEST_BASE_URL: http://127.0.0.1:18082
       COMPOSER_HOME: ${{ github.workspace }}/.artifacts/composer-home
       COMPOSER_CACHE_DIR: ${{ github.workspace }}/.artifacts/composer-cache
       npm_config_cache: ${{ github.workspace }}/.artifacts/npm-cache
@@ -87,25 +87,23 @@ jobs:
       - name: Install Playwright Chromium
         run: npm --prefix frontend exec -- playwright install --with-deps chromium
 
-      - name: Apply schema and demo seed
+      - name: Run PHPUnit Unit suite
+        run: composer --working-dir=backend test:unit
+
+      - name: Apply test schema and demo seed
         run: |
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/001_init_schema.sql
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/002_seed_demo_data.sql
 
-      - name: Run integration tests, build and E2E
+      - name: Start guarded test API
         run: |
           set -euo pipefail
-          php -S 127.0.0.1:18080 -t backend/public backend/public/index.php > .artifacts/ci/backend-server.log 2>&1 &
-          backend_pid=$!
-          cleanup() {
-            kill "$backend_pid" 2>/dev/null || true
-            wait "$backend_pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
+          php -S 127.0.0.1:18082 -t backend/public backend/tests/support/test-router.php > .artifacts/ci/backend-server.log 2>&1 &
+          echo "$!" > .artifacts/ci/backend-server.pid
 
           ready=0
           for attempt in $(seq 1 30); do
-            if curl --fail --silent "$HEALTH_TEST_BASE_URL/api/v1/health" >/dev/null; then
+            if curl --fail --silent "$HEALTH_TEST_BASE_URL/__test/ready" | grep -Fq '"database":"threadline_store_test"'; then
               ready=1
               break
             fi
@@ -116,9 +114,21 @@ jobs:
             exit 1
           fi
 
-          composer --working-dir=backend test:integration
-          npm --prefix frontend run build
-          npm --prefix frontend run test:e2e
+      - name: Run PHPUnit Integration suite on MySQL
+        run: composer --working-dir=backend test:integration
+
+      - name: Build frontend
+        run: npm --prefix frontend run build
+
+      - name: Run Playwright Chromium E2E
+        run: npm --prefix frontend run test:e2e
+
+      - name: Stop guarded test API
+        if: always()
+        run: |
+          if [ -f .artifacts/ci/backend-server.pid ]; then
+            kill "$(cat .artifacts/ci/backend-server.pid)" 2>/dev/null || true
+          fi
 
       - name: Upload Playwright report and CI logs
         if: failure()

@@ -7,6 +7,7 @@ namespace App\Modules\Auth\Service;
 use App\Core\Exception\ApiException;
 use App\Core\Exception\ValidationException;
 use App\Core\Security\TokenService;
+use App\Core\Validation\AuthInputValidator;
 use App\Core\Validation\CharacterLength;
 use App\Modules\Auth\Repository\AuthRepository;
 use PDOException;
@@ -22,8 +23,7 @@ final readonly class AuthService
         $fields = $this->validateProfile($input, true);
         $fields['phone'] ??= null;
         $password = $input['password'] ?? null;
-        if (!is_string($password) || CharacterLength::of($password) === null
-            || CharacterLength::of($password) < 8 || strlen($password) > 72) {
+        if (!AuthInputValidator::isValidRegistrationPassword($password)) {
             throw new ValidationException(['password' => ['password phải có ít nhất 8 ký tự và tối đa 72 byte.']]);
         }
         $fields['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
@@ -43,24 +43,26 @@ final readonly class AuthService
         $email = $input['email'] ?? null;
         $password = $input['password'] ?? null;
         $errors = [];
-        if (!is_string($email) || CharacterLength::of($email) === null
-            || filter_var($email, FILTER_VALIDATE_EMAIL) === false || CharacterLength::of($email) > 150) {
+        if (!is_string($email) || !AuthInputValidator::isValidEmail($email)) {
             $errors['email'][] = 'email không hợp lệ.';
         }
         if (!is_string($password) || $password === '') {
             $errors['password'][] = 'password là bắt buộc.';
         }
+        if (array_key_exists('remember_me', $input) && !is_bool($input['remember_me'])) {
+            $errors['remember_me'][] = 'remember_me phải là boolean.';
+        }
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
-        $user = $this->repository->findByEmail($email);
+        $user = $this->repository->findByEmail(AuthInputValidator::normalizeEmail($email));
         if ($user === null || !password_verify($password, $user['password_hash'])) {
             throw new ApiException(401, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng.');
         }
         if ($user['status'] === 'locked') {
             throw new ApiException(403, 'ACCOUNT_LOCKED', 'Tài khoản đã bị khóa.');
         }
-        return ['user' => $this->profile($user), ...$this->tokens->issue((string) $user['id'])];
+        return ['user' => $this->profile($user), ...$this->tokens->issue((string) $user['id'], $input['remember_me'] ?? false)];
     }
 
     public function profile(array $user): array
@@ -115,7 +117,7 @@ final readonly class AuthService
             if (!is_string($value) || CharacterLength::of($value) === null
                 || trim($value) === '' || CharacterLength::of(trim($value)) > $max) {
                 $errors[$field][] = "$field phải là chuỗi không rỗng, tối đa $max ký tự.";
-            } elseif ($field === 'email' && filter_var(trim($value), FILTER_VALIDATE_EMAIL) === false) {
+            } elseif ($field === 'email' && !AuthInputValidator::isValidEmail($value)) {
                 $errors[$field][] = 'email không hợp lệ.';
             } else {
                 $fields[$field] = trim($value);

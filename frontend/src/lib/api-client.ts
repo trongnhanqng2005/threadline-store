@@ -46,9 +46,8 @@ export async function requestApiWithMeta<T>(
   });
   const envelope: ApiEnvelope<T> | null = await response.json().catch(() => null);
 
-  if (response.status === 401 && authenticated) {
-    clearAuthSession();
-    window.dispatchEvent(new Event(authExpiredEvent));
+  if (response.status === 401 && authenticated && token && clearAuthSession(token)) {
+    window.dispatchEvent(new CustomEvent(authExpiredEvent, { detail: { token } }));
   }
 
   if (!response.ok || envelope?.success !== true) {

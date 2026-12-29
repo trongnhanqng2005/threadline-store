@@ -17,7 +17,8 @@ Nguồn hợp đồng: [API Auth & Customer](../api/01-auth-and-customer.md), [A
 ### Quyết định cụ thể cho lát cắt này
 
 - Logout không thu hồi JWT ở máy chủ. Client gọi logout khi token còn dùng được rồi xóa token cục bộ; một bản sao token đã bị lấy cắp vẫn có thể dùng tới `exp` nếu user chưa bị khóa.
-- Để giữ đăng nhập sau reload trong cùng tab mà không thêm refresh-token/schema, frontend lưu access token trong `sessionStorage` cùng `expires_at`. Đây là ngoại lệ có chủ đích so với quyết định memory-only lịch sử ở ADR-003; không dùng `localStorage`. Khi API trả 401 hoặc logout, xóa token và auth state. ADR-005 ghi nhận thay đổi lưu token này; token trong `sessionStorage` vẫn đọc được bởi JavaScript cùng origin và chịu rủi ro XSS.
+- Mặc định, frontend lưu access token trong `sessionStorage` cùng `expires_at`; khi người dùng chọn “Giữ đăng nhập”, frontend lưu trong `localStorage`. `sessionStorage` giữ phiên sau reload trong cùng tab; tab dùng remembered scope đồng bộ phiên qua tab và lần mở browser cho tới expiry hoặc logout, trong khi tab session-only giữ nguyên identity riêng và bỏ qua storage events của remembered session. Cả hai vùng lưu đều chịu rủi ro XSS. Vì remembered session còn lại sau khi đóng browser, người dùng nên bỏ chọn “Giữ đăng nhập” trên thiết bị dùng chung. ADR-005 ghi nhận quyết định và trade-off này.
+- `remember_me` chỉ chọn thời hạn token: mặc định 3600 giây khi false/vắng mặt và 604800 giây khi true. `JWT_TTL_SECONDS` có thể giảm trong khoảng 1–3600; `JWT_REMEMBER_TTL_SECONDS` có thể giảm trong khoảng 1–604800 và phải luôn lớn hơn TTL thường. Logout không revoke JWT ở máy chủ; client xóa phiên khỏi vùng lưu hiện hành, còn logout remembered session được đồng bộ sang tab khác. Khi request cũ trả 401 sau khi tab đã đăng nhập lại, không được xóa token mới.
 - Invariant default là **tối đa một** địa chỉ mặc định trên mỗi user; có thể không có địa chỉ mặc định. Tạo địa chỉ không đặt `is_default` hoặc đặt false thì giữ false; đặt true sẽ bỏ mặc định cũ và chọn địa chỉ mới atomically. PATCH bỏ qua `is_default` thì giữ nguyên; true chọn địa chỉ đó; false bỏ chọn địa chỉ đó và có thể để user không có default. Xóa địa chỉ mặc định không tự chọn địa chỉ khác. `PUT .../default` là thao tác rõ ràng để chọn một địa chỉ.
 - Mọi mutation có thể thay đổi default phải khóa hàng `users` của principal bằng transaction trước khi đọc/sửa địa chỉ. Sau đó truy vấn địa chỉ theo cả `id` và `user_id`; không dựa vào một lần đọc không khóa rồi mới xác minh ownership.
 - Không cần migration cho lát cắt này: các cột/enum/FK cần thiết đã có trong DBML và migration 001. Không sửa schema chỉ để thêm unique index default; row lock theo user bảo vệ invariant.
@@ -50,7 +51,7 @@ Tất cả endpoint giữ response envelope và HTTP/error mapping trong `docs/a
 | Method + path | Quyền | Contract |
 |---|---|---|
 | `POST /api/v1/auth/register` | Public | Nhận `full_name`, `email`, `password`; `phone` tùy chọn/null. Password có tối thiểu 8 Unicode code points và tối đa 72 UTF-8 bytes; dùng `password_hash()` với `PASSWORD_DEFAULT` (bcrypt trên PHP 8.3 của CI). Server gán role `customer`, status `active`, hash mật khẩu và trả `201` cùng user + access token. Email/SĐT trùng trả `409 DUPLICATE_EMAIL` / `DUPLICATE_PHONE`; sai input trả `422 VALIDATION_ERROR`. Không nhận role từ client. |
-| `POST /api/v1/auth/login` | Public | Nhận email/password. Tài khoản active + password hợp lệ trả `200` với token/user. Sai thông tin trả `401 INVALID_CREDENTIALS`; user `locked` trả `403 ACCOUNT_LOCKED`. |
+| `POST /api/v1/auth/login` | Public | Nhận email/password và `remember_me` tùy chọn. `remember_me` phải là JSON boolean; vắng mặt mặc định false. Tài khoản active + password hợp lệ trả `200` với token/user; TTL mặc định là 3600 giây nếu false, 604800 giây nếu true, và các cấu hình triển khai chỉ được giảm trong giới hạn ở trên. Sai thông tin trả `401 INVALID_CREDENTIALS`; user `locked` trả `403 ACCOUNT_LOCKED`; sai kiểu `remember_me` trả `422 VALIDATION_ERROR`. Response envelope và các field hiện có (`access_token`, `token_type`, `expires_at`, `user`) không đổi. |
 | `POST /api/v1/auth/logout` | Bearer, mọi role | Token hợp lệ trả `200 {logged_out:true}`. Không revoke token ở server; client xóa token cục bộ. Thiếu/sai/hết hạn token trả `401`. |
 | `GET /api/v1/me` | Bearer, mọi role | Trả profile của principal; không nhận user ID từ client. Locked account trả `403 ACCOUNT_LOCKED`. |
 | `PATCH /api/v1/me` | Bearer, mọi role | Nhận partial `full_name`, `email`, `phone`. Email/SĐT trùng trả `409 DUPLICATE_EMAIL` / `DUPLICATE_PHONE`; input không hợp lệ trả `422`. |
@@ -64,8 +65,8 @@ Tất cả endpoint giữ response envelope và HTTP/error mapping trong `docs/a
 ### Xác thực và lỗi
 
 - Dùng `firebase/php-jwt` đã có trong `backend/composer.json`; không thêm dependency trùng. Ký và verify bằng một thuật toán được cấu hình cố định trong code (HS256), không chấp nhận thuật toán do token tự chọn.
-- JWT tối thiểu có `sub` (user ID), `iat`, `exp`; API trả `token_type: "Bearer"` và `expires_at` ISO-8601 có timezone. TTL cấu hình qua `JWT_TTL_SECONDS`, mặc định 3600 giây.
-- `JWT_SECRET` lấy từ môi trường và phải dài tối thiểu 32 bytes; dùng secret ngẫu nhiên, duy nhất theo môi trường ở local/production. Giá trị mẫu `replace-me` trong `.env.example` không đủ độ dài nên app từ chối khởi động khi chưa thay. CI sinh secret tạm thời riêng cho mỗi run. `JWT_TTL_SECONDS` là tùy chọn, mặc định 3600 giây. Không hardcode secret trong source hoặc log.
+- JWT tối thiểu có `sub` (user ID), `iat`, `exp`; API trả `token_type: "Bearer"` và `expires_at` ISO-8601 có timezone. `JWT_TTL_SECONDS` mặc định 3600 giây (cấu hình tối đa 3600); `JWT_REMEMBER_TTL_SECONDS` mặc định 604800 giây (tối đa 604800 và lớn hơn TTL thường). Không thêm refresh token hoặc cơ chế revoke.
+- `JWT_SECRET` lấy từ môi trường và phải dài tối thiểu 32 bytes; dùng secret ngẫu nhiên, duy nhất theo môi trường ở local/production. Giá trị mẫu `replace-me` trong `.env.example` không đủ độ dài nên app từ chối khởi động khi chưa thay. CI sinh secret tạm thời riêng cho mỗi run. TTL thường và ghi nhớ có thể giảm từ mặc định nhưng không vượt giới hạn cấu hình nêu trên. Không hardcode secret trong source hoặc log.
 - AuthMiddleware xác minh header Bearer, chữ ký, thuật toán và expiry, sau đó tải user/role hiện hành từ DB. Không tin role claim/body. Tài khoản bị khóa sau khi phát hành token cũng không được gọi route private: trả `403 ACCOUNT_LOCKED`.
 - Thiếu token hoặc token sai chữ ký trả `401 UNAUTHENTICATED`; token hết hạn trả `401 TOKEN_EXPIRED`; role không đủ trả `403 FORBIDDEN`. Giữ envelope thống nhất.
 - Tất cả query dùng PDO prepared statements. Email/SĐT duplicate phải được xử lý cả trường hợp va chạm unique constraint khi có request đồng thời.
@@ -82,21 +83,23 @@ Tất cả endpoint giữ response envelope và HTTP/error mapping trong `docs/a
 
 - Trước JSX/CSS, tạo override `--page` riêng cho auth và account/addresses theo quy trình `ui-ux-pro-max-skill`; kế thừa `design-system/threadline-store/MASTER.md`, không ghi đè MASTER. Design Reviewer độc lập phải duyệt override trước khi triển khai UI.
 - Kích hoạt Tài khoản ở Header; có form đăng nhập/đăng ký; route protected cho Hồ sơ và Sổ địa chỉ; API client gắn `Authorization: Bearer <token>` và chuẩn hóa lỗi envelope.
-- Khôi phục phiên từ `sessionStorage` khi tab reload; hydrate user bằng `GET /me` trước khi render route bảo vệ. Khi 401/expiry, xóa token, xóa auth state và điều hướng đăng nhập. Logout gọi API rồi xóa cục bộ.
+- Khôi phục phiên từ vùng lưu đã dùng khi login (`sessionStorage` hoặc `localStorage`); hydrate user bằng `GET /me` trước khi render route bảo vệ. Phiên cũ theo định dạng session hiện hành tiếp tục được đọc khi hợp lệ. Khi token hết hạn, logout hoặc 401 của token hiện hành, chỉ xóa vùng lưu chứa token đó và cập nhật auth state. Một 401 của request dùng token cũ không được xóa phiên mới. Tab remembered đồng bộ thay đổi localStorage; tab session-only giữ nguyên identity riêng và bỏ qua các remembered storage events.
+- Login form có checkbox “Giữ đăng nhập” (false khi chưa chọn; registration đăng nhập tự động dùng session-only), password visibility toggle có accessible name và thao tác bàn phím, inline validation, thông báo API phân biệt theo status/code và trạng thái loading. Desktop dùng bố cục editorial hai cột với ảnh lookbook bên cạnh form; mobile chỉ hiển thị form.
 - Form địa chỉ gửi `district: null` khi để trống; hiển thị `null` như không có district. Người dùng có thể đặt default bằng endpoint chuyên biệt; trạng thái danh sách phản ánh invariant default của API.
 - UI xử lý loading, lỗi validation/API, empty state, trạng thái logged out và thao tác mutation pending. Giữ phong cách, font tiếng Việt và token đã duyệt trong MASTER.
 
 ## Trạng thái implementation và bước phát hành
 
 - Backend auth/profile và address CRUD đã có; integration suite có case cho duplicate email/SĐT, login locked, JWT, profile, default address, district nullable và foreign-owner IDOR.
-- Frontend auth, profile, address flows và `sessionStorage` đã có; auth/account page overrides nằm riêng dưới `design-system/threadline-store/pages/`. Design review độc lập đang tiến hành.
-- CI đã cấu hình MySQL 8.4, secret JWT tạm thời, PHP lint, PHPUnit integration, frontend build và Playwright Chromium. Chạy các lệnh dưới đây và ghi kết quả thực tế trước khi xem các tiêu chí nghiệm thu là đạt.
+- Frontend auth/profile/address và session/remembered storage flows đã có; auth/account page overrides nằm riêng dưới `design-system/threadline-store/pages/`. Design review độc lập vẫn là gate nghiệm thu.
+- CI configuration hiện định nghĩa MySQL 8.4 disposable, test guard, PHP lint, PHPUnit Unit + Integration, frontend build và Playwright Chromium. Cấu hình workflow không chứng minh CI đã pass; ghi kết quả run quan sát được trước khi xem tiêu chí nghiệm thu là đạt.
 - Sau khi test và review độc lập pass, sửa blocker/high finding rồi chạy lại kiểm tra liên quan; thực hiện simplify, kiểm tra diff và chỉ ship sau GO riêng. Không merge PR vào `main` trong Slice 2.
 
 CI/local verification commands:
 
 ```powershell
 Get-ChildItem backend -Recurse -Filter *.php | ForEach-Object { php -l $_.FullName }
+composer --working-dir=backend test:unit
 composer --working-dir=backend test:integration
 npm --prefix frontend run build
 npm --prefix frontend run test:e2e
@@ -104,14 +107,22 @@ npm --prefix frontend run test:e2e
 
 Integration/E2E phải dùng MySQL 8.4 thật và dữ liệu test tách riêng; test không được phụ thuộc seed production. Browser review kiểm tra desktop 1440/1100 px và mobile 375 px, gồm typography tiếng Việt, tràn ngang, Console/Network và trạng thái form.
 
+## Guardrails cho test và database
+
+- Laragon dev/demo `threadline_store` và test `threadline_store_test` cùng dùng MySQL `127.0.0.1:3306`. Cả hai local databases hiện được provisioned bằng migration `001` và seed `002`; test fixture reset/cleanup chỉ được chạm test DB. `002` có thể chạy lại để chuẩn hóa seed demo nhưng không được xem là an toàn cho dữ liệu catalog chỉnh tay.
+- `backend/tests/run-tests.php` kiểm tra process target rồi load local test environment, sau đó kiểm tra API readiness và database bằng `TestDatabaseGuard` trước khi mở PHPUnit Integration. Guard yêu cầu host `127.0.0.1`, port `3306`, tên database chính xác `threadline_store_test`, mở PDO và xác nhận `SELECT DATABASE()`, rồi yêu cầu readiness response đúng từ `http://127.0.0.1:18082/__test/ready`. PHPUnit bootstrap lặp lại readiness và DB check. `backend/tests/support/test-router.php` áp dụng cùng DB guard cho mỗi HTTP request. E2E kiểm tra URL/API readiness trước khi khởi động Playwright/Vite; Vite mode `e2e` proxy cố định đến guarded server `18082`. Target sai hoặc readiness không khớp phải dừng trước mutation.
+- GitHub Actions dùng MySQL 8.4 disposable với database chính xác `threadline_store_test`, nạp migration `001` + seed `002`, rồi chạy Unit, Integration, frontend Build và Playwright E2E. Đây là cấu hình CI riêng; nó không xác nhận CI đã chạy thành công cho đến khi có kết quả run.
+
 ## Tiêu chí nghiệm thu
 
 1. Mọi endpoint trong contract trả đúng envelope/status/field; registration không thể tự chọn role; password/hash không lộ; locked user bị chặn khi login và ở private routes.
-2. JWT ký bằng secret môi trường, kiểm tra algorithm/signature/expiry và user hiện hành; logout xóa phiên ở client theo contract đã nêu.
+2. JWT ký bằng secret môi trường, luôn verify bằng HS256 cố định, kiểm tra signature/expiry và user hiện hành; login nhận optional strict boolean `remember_me` (mặc định false), TTL mặc định lần lượt 3600/604800 giây; cấu hình triển khai chỉ được giảm TTL và TTL ghi nhớ vẫn phải lớn hơn TTL thường. Contract response token không đổi. Logout xóa phiên client; remembered logout đồng bộ tab; 401 cũ không xóa phiên mới.
 3. Hồ sơ chỉ sửa field cho phép. Địa chỉ xử lý district null đúng schema; mọi thao tác theo ID chặn IDOR; transaction giữ tối đa một default cho mỗi user.
-4. UI giữ phiên sau reload trong cùng tab, xóa phiên sau logout/401, và bảo vệ account routes; các luồng auth/profile/address hoạt động qua API thật.
-5. PHP lint, PHPUnit Integration trên MySQL 8.4, frontend build, Playwright E2E và kiểm tra giao diện desktop/mobile pass; CI GitHub Actions pass; docs API/architecture/operations đồng bộ.
-6. Code/security review độc lập không có finding Blocking/High; Design Reviewer xác nhận override và giao diện khớp MASTER; các fix liên quan được verifier chạy lại.
+4. UI mặc định giữ phiên trong tab qua reload bằng `sessionStorage`; khi chọn “Giữ đăng nhập”, các tab remembered dùng chung phiên qua `localStorage` đến expiry/logout, kể cả sau browser restart. Tab session-only giữ nguyên identity riêng khi remembered session xuất hiện hoặc bị logout. Registration mặc định session-only. Storage của session cũ còn tương thích khi dữ liệu hợp lệ. UI xử lý password toggle, validation, lỗi API, loading và layout desktop/mobile theo mô tả trên.
+5. Guard từ chối mọi test DB ngoài chính xác `threadline_store_test` trước khi có side effect, xác minh DB target của PHP/API server lẫn test runner và không rewrite env cũ để che target sai.
+6. PHP lint, PHPUnit Unit + Integration trên MySQL thật, frontend build, Playwright E2E Chromium, API smoke an toàn trên database dev/demo và review giao diện desktop/mobile pass; CI GitHub Actions chạy Unit + Integration + Build + E2E và pass. Commands/configuration existing are not evidence of a pass; report observed outcomes separately.
+7. E2E bao gồm remember_me chọn/bỏ chọn, register/login và lỗi cụ thể, password visibility, reload, hồ sơ, địa chỉ district trống và logout; catalog/products tải được từ database fixture. Browser review ở 1440/1100/375 px xác nhận ảnh/layout, typography tiếng Việt, không tràn ngang, form/error state; Design Reviewer độc lập cung cấp screenshots tối thiểu của auth form ở trạng thái thường, password hiện và lỗi, và xác nhận checklist đã review.
+8. Code/security review độc lập không có finding Blocking/High; Design Reviewer xác nhận override và giao diện khớp MASTER; các fix liên quan được verifier chạy lại.
 
 ## Ranh giới
 

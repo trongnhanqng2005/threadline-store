@@ -31,8 +31,14 @@ final class ExceptionHandler
         }
 
         if ($exception instanceof PDOException) {
-            error_log('Threadline Store: database operation failed.');
-            self::databaseUnavailable()->send();
+            if (self::isDatabaseUnavailable($exception)) {
+                error_log('Threadline Store: database connection unavailable.');
+                self::databaseUnavailable()->send();
+                return;
+            }
+
+            error_log('Threadline Store: unhandled database operation failure.');
+            JsonResponse::error(500, 'INTERNAL_ERROR', 'Đã xảy ra lỗi máy chủ.')->send();
             return;
         }
 
@@ -43,5 +49,13 @@ final class ExceptionHandler
     public static function databaseUnavailable(): JsonResponse
     {
         return JsonResponse::error(503, 'DATABASE_UNAVAILABLE', 'Cơ sở dữ liệu chưa sẵn sàng.');
+    }
+
+    public static function isDatabaseUnavailable(PDOException $exception): bool
+    {
+        $sqlState = (string) ($exception->errorInfo[0] ?? $exception->getCode());
+        $driverCode = (int) ($exception->errorInfo[1] ?? 0);
+
+        return str_starts_with($sqlState, '08') || in_array($driverCode, [2002, 2003, 2006, 2013], true);
     }
 }

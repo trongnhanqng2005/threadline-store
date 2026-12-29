@@ -23,7 +23,8 @@
     "sort-packages": true
   },
   "scripts": {
-    "test": "@php vendor/bin/phpunit --testsuite Integration,Unit",
-    "test:integration": "@php vendor/bin/phpunit --testsuite Integration"
+    "test": "@php tests/run-tests.php Integration,Unit",
+    "test:integration": "@php tests/run-tests.php Integration",
+    "test:unit": "@php vendor/bin/phpunit --configuration phpunit.unit.xml --testsuite Unit"
   }
 }

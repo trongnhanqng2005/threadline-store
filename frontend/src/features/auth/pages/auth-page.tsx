@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { StorefrontLayout } from "@/components/layout/storefront-layout";
 import { FieldErrorSummary, getFieldErrors, type FieldErrors } from "@/components/forms/field-error-summary";
 import { ApiError } from "@/lib/api-client";
@@ -43,6 +44,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const loggedOut = new URLSearchParams(window.location.search).get("logged_out") === "1";
   const logoutUnconfirmed = new URLSearchParams(window.location.search).get("server_unconfirmed") === "1";
@@ -91,7 +94,10 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
           }),
         );
       } else {
-        await auth.authenticate(() => login({ email: values.email.trim(), password: values.password }));
+        await auth.authenticateLogin(
+          () => login({ email: values.email.trim(), password: values.password, remember_me: rememberMe }),
+          rememberMe,
+        );
       }
     } catch (error) {
       let nextErrors: FieldErrors = {};
@@ -101,12 +107,15 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
         nextErrors = mapped.fieldErrors;
         if (error.code === "DUPLICATE_EMAIL") nextErrors.email = "Email đã được sử dụng.";
         if (error.code === "DUPLICATE_PHONE") nextErrors.phone = "Số điện thoại đã được sử dụng.";
-        if (error.code === "INVALID_CREDENTIALS") nextFormError = "Email hoặc mật khẩu không đúng.";
-        else if (error.code === "ACCOUNT_LOCKED") nextFormError = "Tài khoản đang bị khóa. Vui lòng liên hệ cửa hàng để được hỗ trợ.";
+        if (error.code === "INVALID_CREDENTIALS" || error.status === 401) nextFormError = "Email hoặc mật khẩu không đúng.";
+        else if (error.code === "ACCOUNT_LOCKED" || error.status === 403) nextFormError = "Tài khoản không thể truy cập. Vui lòng liên hệ cửa hàng để được hỗ trợ.";
         else if (error.code === "DUPLICATE_EMAIL" || error.code === "DUPLICATE_PHONE") nextFormError = "";
+        else if (error.status === 503) nextFormError = "Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử lại sau.";
+        else if (error.status >= 500) nextFormError = "Máy chủ chưa thể hoàn tất yêu cầu. Vui lòng thử lại sau.";
         else if (mapped.formError) nextFormError = mapped.formError;
         else if (error.code === "VALIDATION_ERROR") nextFormError = "Kiểm tra lại thông tin đã nhập.";
-        else if (error.status >= 500) nextFormError = "Cửa hàng đang gặp sự cố. Vui lòng thử lại sau.";
+      } else if (error instanceof TypeError) {
+        nextFormError = "Không kết nối được với cửa hàng. Kiểm tra mạng rồi thử lại.";
       }
       setErrors(nextErrors);
       setFormError(nextFormError || null);
@@ -127,13 +136,25 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
   return (
     <StorefrontLayout>
-      <section className="mx-auto w-full max-w-md py-12 sm:py-16 lg:py-20">
-        <header className="mb-8 text-center sm:mb-10">
-          <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">{title}</h1>
-          <p className="mt-3 text-sm text-muted-foreground">
-            {mode === "login" ? "Tiếp tục với tài khoản Threadline của bạn." : "Tạo tài khoản để quản lý thông tin và địa chỉ nhận hàng."}
-          </p>
-        </header>
+      <section className="mx-auto grid w-full max-w-7xl gap-10 py-10 sm:py-14 min-[1100px]:grid-cols-[minmax(0,1fr)_28rem] min-[1100px]:items-center min-[1100px]:gap-16 min-[1100px]:py-16">
+        <figure className="relative hidden aspect-[4/5] overflow-hidden bg-secondary min-[1100px]:block">
+          <img
+            src="/images/hero-threadline.webp"
+            alt="Hai người mẫu mặc trang phục sáng màu và xanh nhạt trong không gian tối giản"
+            width="1536"
+            height="1024"
+            className="absolute inset-0 size-full object-cover object-[78%_center]"
+          />
+        </figure>
+
+        <div className="mx-auto w-full max-w-md min-w-0 min-[1100px]:mx-0">
+          <header className="mb-8 sm:mb-10">
+            <p className="mb-3 text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">Threadline / Tài khoản</p>
+            <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">{title}</h1>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {mode === "login" ? "Tiếp tục với tài khoản Threadline của bạn." : "Tạo tài khoản để quản lý thông tin và địa chỉ nhận hàng."}
+            </p>
+          </header>
 
         {auth.status === "loading" || auth.status === "authenticating" || auth.status === "authenticated" ? (
           <p role="status" className="py-8 text-center text-sm text-muted-foreground">Đang kiểm tra phiên đăng nhập…</p>
@@ -206,20 +227,45 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
               <div className="space-y-2">
                 <label htmlFor="password-input" className="block text-sm font-medium">Mật khẩu</label>
-                <input
-                  id="password-input"
-                  name="password"
-                  type="password"
-                  autoComplete={mode === "login" ? "current-password" : "new-password"}
-                  value={values.password}
-                  onChange={(event) => updateField("password", event.target.value)}
-                  aria-invalid={Boolean(errors.password)}
-                  aria-describedby={[mode === "register" ? "password-hint" : null, errors.password ? "password-error" : null].filter(Boolean).join(" ") || undefined}
-                  className="min-h-11 w-full border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                />
+                <div className="relative">
+                  <input
+                    id="password-input"
+                    name="password"
+                    type={passwordVisible ? "text" : "password"}
+                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    value={values.password}
+                    onChange={(event) => updateField("password", event.target.value)}
+                    aria-invalid={Boolean(errors.password)}
+                    aria-describedby={[mode === "register" ? "password-hint" : null, errors.password ? "password-error" : null].filter(Boolean).join(" ") || undefined}
+                    className="min-h-11 w-full border border-input bg-background px-3 pr-14 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                  />
+                  <button
+                    type="button"
+                    aria-label={passwordVisible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                    aria-pressed={passwordVisible}
+                    onClick={() => setPasswordVisible((visible) => !visible)}
+                    className="absolute right-1 top-0 inline-flex min-h-11 min-w-11 items-center justify-center focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+                  >
+                    {passwordVisible ? <EyeOff aria-hidden="true" className="size-5" /> : <Eye aria-hidden="true" className="size-5" />}
+                  </button>
+                </div>
                 {mode === "register" ? <p id="password-hint" className="text-xs text-muted-foreground">Dùng ít nhất 8 ký tự; giới hạn 72 byte UTF-8.</p> : null}
                 {errors.password ? <p id="password-error" className="text-sm text-destructive">{errors.password}</p> : null}
               </div>
+
+              {mode === "login" ? (
+                <div className="flex min-h-11 items-center gap-2">
+                  <input
+                    id="remember-me-input"
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(event) => setRememberMe(event.target.checked)}
+                    className="size-5 accent-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+                  />
+                  <label htmlFor="remember-me-input" className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium">Giữ đăng nhập</label>
+                  <span className="ml-auto text-xs text-muted-foreground">{rememberMe ? "Lưu trong 7 ngày" : "Lưu trong 1 giờ"}</span>
+                </div>
+              ) : null}
 
               <button
                 type="submit"
@@ -230,12 +276,14 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               </button>
             </form>
 
-            <p className="mt-6 text-center text-sm text-muted-foreground">
+            <p className="mt-6 text-sm text-muted-foreground">
               {mode === "login" ? "Chưa có tài khoản?" : "Đã có tài khoản?"}{" "}
               <a href={switchHref} className="font-medium text-foreground underline underline-offset-4">{mode === "login" ? "Tạo tài khoản" : "Đăng nhập"}</a>
             </p>
+            <a href="/products" className="mt-4 inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Tiếp tục mua sắm</a>
           </>
         )}
+        </div>
       </section>
     </StorefrontLayout>
   );
