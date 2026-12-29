@@ -157,8 +157,14 @@ final class CartCheckoutOrdersApiTest extends TestCase
             'idempotency_key' => $key,
         ];
 
-        $first = $this->request('/api/v1/me/cart/sync', 'PUT', $body, $this->bearer($owner['access_token']));
-        self::assertSame(200, $first['status'], $first['body']);
+        $overlapping = $this->concurrentRequests(
+            '/api/v1/me/cart/sync',
+            $body,
+            $this->bearer($owner['access_token']),
+            'PUT',
+        );
+        self::assertCount(2, $overlapping);
+        self::assertSame([200, 200], array_column($overlapping, 'status'));
         // Simulate the committed response being lost: replay the exact operation.
         $replay = $this->request('/api/v1/me/cart/sync', 'PUT', $body, $this->bearer($owner['access_token']));
         self::assertSame(200, $replay['status'], $replay['body']);
@@ -364,7 +370,7 @@ final class CartCheckoutOrdersApiTest extends TestCase
         ];
         $orderIds = [];
         try {
-            $responses = $this->concurrentOrderRequests($body, $headers);
+            $responses = $this->concurrentRequests('/api/v1/orders', $body, $headers, 'POST');
             foreach ($responses as $response) {
                 if ($response['status'] === 201 && isset($response['json']['data']['id'])) {
                     $orderIds[] = $response['json']['data']['id'];
@@ -442,7 +448,7 @@ final class CartCheckoutOrdersApiTest extends TestCase
         self::assertEqualsWithDelta(time(), (new DateTimeImmutable($timestamp))->getTimestamp(), 5);
     }
 
-    private function concurrentOrderRequests(array $body, array $headers): array
+    private function concurrentRequests(string $path, array $body, array $headers, string $method): array
     {
         $baseUrls = ['http://127.0.0.1:18082', 'http://127.0.0.1:18083'];
         foreach ($baseUrls as $baseUrl) {
@@ -452,12 +458,12 @@ final class CartCheckoutOrdersApiTest extends TestCase
         $multi = curl_multi_init();
         $handles = [];
         foreach ($baseUrls as $baseUrl) {
-            $handle = curl_init($baseUrl . '/api/v1/orders');
+            $handle = curl_init($baseUrl . $path);
             self::assertNotFalse($handle);
             curl_setopt_array($handle, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_TIMEOUT => 10,
-                CURLOPT_POST => true,
+                CURLOPT_CUSTOMREQUEST => $method,
                 CURLOPT_HTTPHEADER => array_merge(
                     ['Accept: application/json', 'Content-Type: application/json'],
                     $headers,

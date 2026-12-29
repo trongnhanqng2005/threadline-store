@@ -44,18 +44,20 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   async function runSync(allowRetry = false) {
     const token = getStoredAccessToken();
     if (!token || auth.status !== "authenticated" || auth.user?.role_code !== "customer") return;
+    const userId = String(auth.user.id);
     if (!allowRetry && (window.location.pathname === "/login" || window.location.pathname === "/register")) return;
     if (inFlight.current?.token === token) return inFlight.current.promise;
     const sync = async () => {
+      if (getStoredAccessToken() !== token || auth.status !== "authenticated" || String(auth.user?.id) !== userId) return;
       const currentSnapshot = readGuestCart();
       if (!currentSnapshot.length) return;
-      const operationKey = pendingCartSyncKey(currentSnapshot, String(auth.user?.id));
+      const operationKey = pendingCartSyncKey(currentSnapshot, userId);
       if (!operationKey) {
         setSyncState("error");
         setSyncMessage("Chưa thể lưu yêu cầu đồng bộ an toàn. Giỏ khách vẫn được giữ lại.");
         return;
       }
-      const attemptKey = `${String(auth.user?.id)}:${JSON.stringify(currentSnapshot)}`;
+      const attemptKey = `${userId}:${JSON.stringify(currentSnapshot)}`;
       if (!allowRetry && attempted.current.has(attemptKey)) return;
       attempted.current.add(attemptKey);
       const currentAction = ++action.current;
@@ -69,7 +71,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         .then(() => {
           if (action.current !== currentAction || getStoredAccessToken() !== token) return;
           const cleared = clearGuestCartIfUnchanged(currentSnapshot);
-          if (cleared) clearPendingCartSyncIfUnchanged(currentSnapshot, String(auth.user?.id));
+          if (cleared) clearPendingCartSyncIfUnchanged(currentSnapshot, userId);
           void queryClient.invalidateQueries({ queryKey: ["customer-cart"] });
           setSyncState(cleared ? "idle" : "error");
           if (!cleared) setSyncMessage("Giỏ hàng đã đồng bộ nhưng không thể xóa bản lưu trên thiết bị. Hãy kiểm tra giỏ hàng trước khi thử lại.");

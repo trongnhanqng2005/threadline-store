@@ -1,6 +1,7 @@
 export const guestCartStorageKey = "threadline.guest.cart.v1";
 export const cartPriceObservationsStorageKey = "threadline.cart.price-observations.v1";
 const pendingCartSyncStorageKey = "threadline.guest.cart-sync.v1";
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type GuestCartLine = {
   variant_id: string;
@@ -120,24 +121,14 @@ export function clearGuestCartIfUnchanged(snapshot: GuestCartLine[]) {
 export function pendingCartSyncKey(snapshot: GuestCartLine[], userId: string): string | null {
   try {
     const serialized = JSON.stringify(snapshot);
-    const stored = window.localStorage.getItem(pendingCartSyncStorageKey);
-    if (stored) {
-      const pending: unknown = JSON.parse(stored);
-      if (
-        pending && typeof pending === "object"
-        && "userId" in pending && pending.userId === userId
-        && "snapshot" in pending && JSON.stringify(pending.snapshot) === serialized
-        && "key" in pending && typeof pending.key === "string"
-        && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(pending.key)
-      ) {
-        return pending.key;
-      }
-    }
-    const key = crypto.randomUUID();
-    window.localStorage.setItem(
-      pendingCartSyncStorageKey,
-      JSON.stringify({ userId, snapshot, key }),
+    const pending = readPendingCartSyncs();
+    const existing = pending.find((operation) =>
+      operation.userId === userId && JSON.stringify(operation.snapshot) === serialized,
     );
+    if (existing) return existing.key;
+    const key = crypto.randomUUID();
+    pending.push({ userId, snapshot, key });
+    window.localStorage.setItem(pendingCartSyncStorageKey, JSON.stringify(pending));
     return key;
   } catch {
     return null;
@@ -146,17 +137,29 @@ export function pendingCartSyncKey(snapshot: GuestCartLine[], userId: string): s
 
 export function clearPendingCartSyncIfUnchanged(snapshot: GuestCartLine[], userId: string) {
   try {
-    const stored = window.localStorage.getItem(pendingCartSyncStorageKey);
-    if (!stored) return;
-    const pending: unknown = JSON.parse(stored);
-    if (
-      pending && typeof pending === "object"
-      && "userId" in pending && pending.userId === userId
-      && "snapshot" in pending && JSON.stringify(pending.snapshot) === JSON.stringify(snapshot)
-    ) {
-      window.localStorage.removeItem(pendingCartSyncStorageKey);
-    }
+    const remaining = readPendingCartSyncs().filter((operation) =>
+      operation.userId !== userId || JSON.stringify(operation.snapshot) !== JSON.stringify(snapshot),
+    );
+    if (remaining.length) window.localStorage.setItem(pendingCartSyncStorageKey, JSON.stringify(remaining));
+    else window.localStorage.removeItem(pendingCartSyncStorageKey);
   } catch {
     // A stale pending operation is harmless; the server key is scoped to its cart.
+  }
+}
+
+function readPendingCartSyncs(): Array<{ userId: string; snapshot: GuestCartLine[]; key: string }> {
+  try {
+    const stored = window.localStorage.getItem(pendingCartSyncStorageKey);
+    if (!stored) return [];
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((operation): operation is { userId: string; snapshot: GuestCartLine[]; key: string } =>
+      !!operation && typeof operation === "object"
+      && "userId" in operation && typeof operation.userId === "string"
+      && "snapshot" in operation && Array.isArray(operation.snapshot)
+      && "key" in operation && typeof operation.key === "string" && uuidPattern.test(operation.key),
+    );
+  } catch {
+    return [];
   }
 }

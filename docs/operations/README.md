@@ -170,7 +170,7 @@ Playwright khởi động Vite trên `127.0.0.1:4173` bằng Chromium, không re
 
 ## CI hiện tại và giới hạn guard
 
-`.github/workflows/ci.yml` tạo MySQL 8.4 disposable với database `threadline_store_test`, chạy PHP lint và Unit, áp migration `001` + seed `002`, chạy hai guarded router trên `18082` và `18083` cùng database, xác minh readiness JSON chính xác của cả hai, rồi chạy Integration, frontend build và Chromium E2E qua proxy vẫn cố định ở `18082`. Cả hai process đều được dừng ở cleanup và log được giữ trong `.artifacts/ci/` để upload khi job thất bại. CI dùng giá trị test-only cùng database tạm, không dùng dữ liệu Laragon. Cấu hình CI không phải bằng chứng run đã pass; chỉ báo kết quả Actions đã quan sát.
+`.github/workflows/ci.yml` tạo MySQL 8.4 disposable với database `threadline_store_test`, chạy PHP lint và Unit, áp migration `001` + seed `002` + migration `003`, chạy hai guarded router trên `18082` và `18083` cùng database, xác minh readiness JSON chính xác của cả hai, rồi chạy Integration, frontend build và Chromium E2E qua proxy vẫn cố định ở `18082`. Cả hai process đều được dừng ở cleanup và log được giữ trong `.artifacts/ci/` để upload khi job thất bại. CI dùng giá trị test-only cùng database tạm, không dùng dữ liệu Laragon. Cấu hình CI không phải bằng chứng run đã pass; chỉ báo kết quả Actions đã quan sát.
 
 Runner guard bảo vệ các đường chạy PHPUnit Integration và E2E; guard không kiểm soát SQL thủ công hoặc request gửi thẳng tới server không guarded. Giữ `backend/.env` ở `threadline_store`, chỉ dùng guarded router đã hướng dẫn cho test, và xác minh target effective khi tự chạy server hoặc lệnh database.
 
