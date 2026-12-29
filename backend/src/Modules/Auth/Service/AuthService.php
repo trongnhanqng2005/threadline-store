@@ -74,7 +74,10 @@ final readonly class AuthService
             'phone' => $user['phone'],
             'role_code' => $user['role_code'],
             'status' => $user['status'],
-            'created_at' => date(DATE_ATOM, strtotime($user['created_at'])),
+            'created_at' => (new \DateTimeImmutable(
+                (string) $user['created_at'],
+                new \DateTimeZone('Asia/Ho_Chi_Minh'),
+            ))->format(DATE_ATOM),
         ];
     }
 

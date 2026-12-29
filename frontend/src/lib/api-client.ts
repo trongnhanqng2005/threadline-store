@@ -35,13 +35,13 @@ export async function requestApiWithMeta<T>(
   const token = authenticated ? getStoredAccessToken() : null;
   const headers = new Headers(requestHeaders);
   headers.set("Accept", "application/json");
-  if (body !== undefined) headers.set("Content-Type", "application/json");
+  if (body !== undefined && !(body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...requestOptions,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     cache: "no-store",
   });
   const envelope: ApiEnvelope<T> | null = await response.json().catch(() => null);

@@ -61,7 +61,7 @@ Tìm kiếm dùng `q`; filter và `sort_by` chỉ nhận allowlist endpoint côn
 ## Định dạng tiền và thời gian
 
 - Giá/amount trong JSON là decimal string với hai chữ số thập phân (ví dụ `"125000.00"`) để giữ độ chính xác qua JavaScript; biểu diễn VND là do presentation layer định dạng.
-- Timestamp trả ISO-8601 có timezone, ví dụ `2026-12-29T08:30:00+07:00`; request timestamp nếu có cũng phải ISO-8601. Server lưu/so sánh theo timezone cấu hình thống nhất.
+- Timestamp trả ISO-8601 có timezone, ví dụ `2026-12-29T08:30:00+07:00`; request timestamp nếu có cũng phải ISO-8601. Các ngày nghiệp vụ dùng timezone `Asia/Ho_Chi_Minh` (UTC+07); mỗi PDO MySQL connection đặt session `time_zone` thành `+07:00` để so sánh ngày và đọc/ghi `TIMESTAMP` nhất quán giữa các môi trường.
 - Date window report dùng `from`/`to` ISO-8601; `from <= to`.
 
 ## Upload ảnh

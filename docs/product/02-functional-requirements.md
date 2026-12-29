@@ -22,11 +22,11 @@ Mỗi hàng là một nhóm yêu cầu có thể được phân rã thành endpo
 | Mã | Nhóm/phạm vi | Vai trò truy cập | Acceptance Criteria |
 |---|---|---|---|
 | `FR-ADM-01` | Dashboard: chỉ số đơn hàng, doanh thu, sản phẩm | Staff, Admin | Người có quyền xem được số liệu theo kỳ; bộ lọc kỳ được phản ánh trong kết quả; dữ liệu ngoài quyền không được trả về. |
-| `FR-ADM-02` | Sản phẩm/danh mục: tạo, sửa, trạng thái hiển thị | Staff, Admin | Người có quyền tạo/sửa dữ liệu hợp lệ; sản phẩm/danh mục ẩn không được storefront hiển thị; thay đổi được phản ánh khi tải lại. |
-| `FR-ADM-03` | Hình ảnh sản phẩm | Staff, Admin | Có thể thêm/sắp thứ tự/đặt ảnh chính; file không hợp lệ bị từ chối; URL ảnh gắn đúng sản phẩm/màu nếu áp dụng. |
-| `FR-ADM-04` | Biến thể/tồn kho: màu, size, SKU, giá, số lượng | Staff, Admin | SKU không trùng theo ràng buộc; tồn là số hợp lệ; cập nhật biến thể phản ánh vào catalog và checkout theo quy tắc giá hiện hành. |
-| `FR-ADM-05` | Đơn hàng: xem, xử lý hủy, cập nhật giao hàng | Staff, Admin | Chỉ chuyển trạng thái hợp lệ; lịch sử ghi người/thời điểm; hủy trước giao hoàn tồn đúng một lần. |
-| `FR-ADM-06` | Trạng thái thanh toán COD | Staff, Admin | Có thể ghi nhận trạng thái thu COD tách biệt trạng thái giao; mỗi thay đổi được lưu theo quy tắc quyền và ghi nhận lịch sử phù hợp. |
+| `FR-ADM-02` | Sản phẩm/danh mục: tạo, sửa, trạng thái hiển thị | Staff, Admin | Tiêu chí nghiệm thu Slice 4: người có quyền tạo/sửa dữ liệu hợp lệ; vô hiệu hóa logic giữ tham chiếu/lịch sử; thay đổi phản ánh khi tải lại. **Triển khai hiện tại chưa hoàn tất.** |
+| `FR-ADM-03` | Hình ảnh sản phẩm | Staff, Admin | Tiêu chí nghiệm thu Slice 4: MIME thật JPEG/PNG/WebP, tối đa 5 MiB, ownership, một ảnh chính và promote xác định. **Upload chưa được triển khai trong branch này.** |
+| `FR-ADM-04` | Biến thể/tồn kho: màu, size, SKU, giá, số lượng | Staff, Admin | Tiêu chí nghiệm thu Slice 4: SKU/tổ hợp không trùng; lookup màu/size có sẵn; trạng thái active và tồn hợp lệ. **CRUD chưa được triển khai trong branch này.** |
+| `FR-ADM-05` | Đơn hàng: xem, xử lý hủy, cập nhật giao hàng | Staff, Admin | Chỉ chuyển trạng thái hợp lệ; lịch sử ghi người/thời điểm; hủy từ yêu cầu đã lưu hoàn tồn nguyên tử đúng một lần. |
+| `FR-ADM-06` | Trạng thái thanh toán COD | Staff, Admin | Chỉ ghi nhận `unpaid → paid` sau `delivered`, tách khỏi chuyển giao hàng; không reversal và không có payment history riêng trong schema. |
 | `FR-ADM-07` | Đổi trả: duyệt/từ chối, ghi chú, đổi biến thể/hoàn tiền | Staff, Admin | Có thể xử lý từng yêu cầu; thông tin hoàn tiền và kết quả đổi chỉ lưu khi cần; khách thấy trạng thái/kết quả phù hợp. |
 | `FR-ADM-08` | Khách hàng: hồ sơ, lịch sử mua, khóa/mở tài khoản | Staff, Admin | Người có quyền tra cứu lịch sử liên quan; khóa tài khoản ngăn hành vi bị chính sách cấm; thao tác mở khóa khôi phục quyền phù hợp. |
 | `FR-ADM-09` | Coupon: mã, điều kiện, giới hạn tổng và mỗi tài khoản | Staff, Admin | Mã và thời hạn được xác thực; giới hạn được kiểm tra tại checkout; hai checkout đồng thời không vượt giới hạn đã cấu hình. |
