@@ -92,7 +92,7 @@ final readonly class AdminOrderRepository
         $history = $this->pdo->prepare(
             'SELECT CAST(id AS CHAR) id, from_status, to_status, CAST(changed_by_user_id AS CHAR) changed_by_user_id,
                     note, UNIX_TIMESTAMP(created_at) created_at_epoch
-             FROM order_status_histories WHERE order_id=:id ORDER BY created_at, id',
+             FROM order_status_histories WHERE order_id=:id ORDER BY created_at, order_status_histories.id',
         );
         $history->execute(['id' => $id]);
         $order['items'] = $items->fetchAll();
