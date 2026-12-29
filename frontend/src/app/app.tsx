@@ -3,12 +3,24 @@ import { CatalogPage } from "@/features/catalog/pages/catalog-page";
 import { HomePage } from "@/features/catalog/pages/home-page";
 import { ProductDetailPage } from "@/features/catalog/pages/product-detail-page";
 import { CatalogMessage } from "@/features/catalog/components/catalog-ui";
+import { AuthPage } from "@/features/auth/pages/auth-page";
+import { ProtectedRoute } from "@/features/auth/components/protected-route";
+import { ProfilePage } from "@/features/account/pages/profile-page";
+import { AddressesPage } from "@/features/account/pages/addresses-page";
 
 export function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
 
   if (path === "/") return <HomePage />;
   if (path === "/products") return <CatalogPage />;
+  if (path === "/login") return <AuthPage mode="login" />;
+  if (path === "/register") return <AuthPage mode="register" />;
+  if (path === "/account" || path === "/account/profile") {
+    return <ProtectedRoute><ProfilePage /></ProtectedRoute>;
+  }
+  if (path === "/account/addresses") {
+    return <ProtectedRoute customerOnly><AddressesPage /></ProtectedRoute>;
+  }
   if (path.startsWith("/products/")) {
     let slug = path.slice("/products/".length);
     try {

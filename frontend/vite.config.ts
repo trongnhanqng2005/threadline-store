@@ -5,10 +5,15 @@ import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, fileURLToPath(new URL(".", import.meta.url)), "BACKEND_");
-  const target = env.BACKEND_PROXY_TARGET || "http://127.0.0.1:18080";
+  const target = mode === "e2e"
+    ? "http://127.0.0.1:18082"
+    : env.BACKEND_PROXY_TARGET || "http://127.0.0.1:18080";
 
   return {
     plugins: [react(), tailwindcss()],
+    ...(mode === "e2e"
+      ? { define: { "import.meta.env.VITE_API_BASE_URL": JSON.stringify("/api/v1") } }
+      : {}),
     resolve: {
       alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
     },

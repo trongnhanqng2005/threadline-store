@@ -45,7 +45,7 @@ Lỗi:
 - Private endpoint gửi `Authorization: Bearer <access_token>`.
 - Role lưu trong `roles.code`: `customer`, `staff`, `admin`. `guest` là caller chưa xác thực, không phải role row.
 - Không tin role từ request body. Backend xác minh JWT, role hiện hành/active user và quyền endpoint; ownership phải kiểm tra theo `users.id`.
-- `POST /auth/logout` xóa token phía client. Schema V1.1 không có bảng session/revocation/refresh token; token bị đánh cắp còn hiệu lực tới expiry. Access-token TTL và signing-key policy phải cấu hình ở deployment/API implementation.
+- `POST /auth/logout` xóa token phía client. Schema V1.1 không có bảng session/revocation/refresh token; token bị đánh cắp còn hiệu lực tới expiry nếu user chưa bị khóa. `JWT_SECRET` phải có tối thiểu 32 bytes. Login không ghi nhớ mặc định 3600 giây (`JWT_TTL_SECONDS`, tối đa 3600); login ghi nhớ mặc định 604800 giây (`JWT_REMEMBER_TTL_SECONDS`, tối đa 604800) và TTL ghi nhớ phải lớn hơn TTL thường. Cả hai có thể cấu hình xuống từ mặc định nhưng không thể tăng quá giới hạn. Xem [Auth & Customer API](01-auth-and-customer.md) và [Operations](../operations/README.md).
 - JWT không dùng cookie; vì vậy không bật CORS credentials. Production chỉ HTTPS.
 
 ## Phân trang, tìm kiếm, lọc, sắp xếp
@@ -75,15 +75,17 @@ Tìm kiếm dùng `q`; filter và `sort_by` chỉ nhận allowlist endpoint côn
 | HTTP | Dùng khi | Error codes thường gặp |
 |---|---|---|
 | `400` | JSON/multipart malformed hoặc request protocol sai | `BAD_REQUEST`, `MALFORMED_JSON` |
-| `401` | Thiếu/hết hạn/sai JWT hoặc credential không hợp lệ | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED`, `RESET_TOKEN_INVALID` |
+| `401` | Thiếu/hết hạn/sai JWT hoặc credential không hợp lệ | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `TOKEN_EXPIRED` |
 | `403` | Đã xác thực nhưng sai role/khóa tài khoản | `FORBIDDEN`, `ACCOUNT_LOCKED` |
 | `404` | Resource không tồn tại hoặc không thuộc caller | `NOT_FOUND` |
 | `405` | Route tồn tại nhưng không hỗ trợ phương thức | `METHOD_NOT_ALLOWED` |
-| `409` | Trạng thái hiện tại/unique/quota conflict | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `DUPLICATE_SKU`, `OUT_OF_STOCK`, `COUPON_LIMIT_REACHED`, `RETURN_WINDOW_CLOSED`, `INVALID_STATE_TRANSITION`, `RESET_TOKEN_USED`, `REVIEW_ALREADY_EXISTS`, `VARIANT_COMBINATION_EXISTS`, `RESOURCE_IN_USE`, `SELF_ROLE_CHANGE_FORBIDDEN`, `LAST_ACTIVE_ADMIN_REQUIRED` |
+| `409` | Trạng thái hiện tại/unique/quota conflict | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `DUPLICATE_SKU`, `OUT_OF_STOCK`, `COUPON_LIMIT_REACHED`, `RETURN_WINDOW_CLOSED`, `INVALID_STATE_TRANSITION`, `REVIEW_ALREADY_EXISTS`, `VARIANT_COMBINATION_EXISTS`, `RESOURCE_IN_USE`, `SELF_ROLE_CHANGE_FORBIDDEN`, `LAST_ACTIVE_ADMIN_REQUIRED` |
 | `413` | File vượt giới hạn | `FILE_TOO_LARGE` |
 | `422` | Field hợp lệ về cú pháp nhưng sai validation/điều kiện nghiệp vụ | `VALIDATION_ERROR`, `COUPON_INVALID`, `REVIEW_NOT_ELIGIBLE`, `FILE_INVALID` |
 | `500` | Lỗi ngoài dự kiến | `INTERNAL_ERROR` |
-| `503` | Database không sẵn sàng | `DATABASE_UNAVAILABLE` |
+| `503` | Kết nối database tạm thời không sẵn sàng | `DATABASE_UNAVAILABLE` |
+
+PDO connection failures (SQLSTATE class `08` hoặc MySQL driver codes `2002`, `2003`, `2006`, `2013`) map thành `503 DATABASE_UNAVAILABLE`. Các lỗi PDO khác và lỗi không dự kiến map thành `500 INTERNAL_ERROR`; response không lộ chi tiết SQL, exception hoặc secret.
 
 Endpoint có thể dùng code chuyên biệt cùng status thay vì `NOT_FOUND`/`CONFLICT` chung: `ADDRESS_NOT_FOUND`, `CATEGORY_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `ORDER_ITEM_NOT_FOUND`, `DUPLICATE_SLUG`, `DUPLICATE_COLOR`, `DUPLICATE_SIZE`, `DUPLICATE_COUPON`. Các code này giữ nguyên envelope và mapping status ở bảng trên.
 

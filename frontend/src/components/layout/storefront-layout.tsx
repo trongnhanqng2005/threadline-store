@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Menu, Search, ShoppingBag, UserRound } from "lucide-react";
 import { getCategories, getStorefrontSettings } from "@/features/catalog/api";
+import { useAuth } from "@/features/auth/auth-context";
 import type { Category } from "@/types/api";
 
 const vndFormatter = new Intl.NumberFormat("vi-VN", {
@@ -20,6 +21,7 @@ export function StorefrontLayout({
   children: ReactNode;
   fullBleed?: boolean;
 }) {
+  const auth = useAuth();
   const { data: settings } = useQuery({
     queryKey: ["storefront-settings"],
     queryFn: ({ signal }) => getStorefrontSettings(signal),
@@ -32,6 +34,7 @@ export function StorefrontLayout({
   });
 
   const storeName = settings?.store_name || "Threadline";
+  const accountHref = auth.status === "guest" || auth.status === "locked" ? "/login" : "/account";
   const parentCategories = (categories ?? []).filter(
     (category) => category.parent_id === null,
   );
@@ -116,9 +119,12 @@ export function StorefrontLayout({
                   {category.name}
                 </a>
               ))}
-              <p className="border-t border-border-subtle px-3 py-3 text-xs text-muted-foreground sm:hidden">
-                Tài khoản chưa khả dụng
-              </p>
+              <a
+                href={accountHref}
+                className="mt-1 flex min-h-11 items-center border-t border-border-subtle px-3 text-sm font-medium hover:bg-secondary"
+              >
+                Tài khoản
+              </a>
             </nav>
           </details>
 
@@ -131,16 +137,14 @@ export function StorefrontLayout({
               <Search aria-hidden="true" className="size-5" strokeWidth={1.6} />
               <span className="hidden 2xl:inline">Tìm kiếm</span>
             </a>
-            <button
-              type="button"
-              disabled
-              aria-label="Tài khoản — chưa khả dụng"
-              title="Tài khoản chưa khả dụng"
-              className="hidden min-h-11 min-w-11 cursor-not-allowed items-center justify-center gap-2 text-sm text-muted-foreground opacity-70 sm:inline-flex"
+            <a
+              href={accountHref}
+              aria-label="Tài khoản"
+              className="hidden min-h-11 min-w-11 items-center justify-center gap-2 text-sm hover:bg-secondary min-[801px]:inline-flex"
             >
               <UserRound aria-hidden="true" className="size-5" strokeWidth={1.6} />
               <span className="hidden 2xl:inline">Tài khoản</span>
-            </button>
+            </a>
             <button
               type="button"
               disabled

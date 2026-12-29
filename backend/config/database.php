@@ -10,7 +10,7 @@ $env = static function (string $key, string $default): string {
 return [
     'host' => $env('DB_HOST', '127.0.0.1'),
     'port' => $env('DB_PORT', '3306'),
-    'name' => $env('DB_DATABASE', 'threadline_test'),
+    'name' => $env('DB_DATABASE', 'threadline_store'),
     'username' => $env('DB_USERNAME', 'threadline'),
     'password' => $env('DB_PASSWORD', ''),
 ];

@@ -85,3 +85,45 @@ export type ProductPage = {
   total: number;
   total_pages: number;
 };
+
+export type AuthUser = {
+  id: ApiId;
+  full_name: string;
+  email?: string;
+  phone?: string | null;
+  role_code: string;
+  status: string;
+};
+
+export type CurrentUser = AuthUser & {
+  email: string;
+  phone: string | null;
+  created_at: string;
+};
+
+export type AuthResponse = {
+  user: AuthUser;
+  access_token: string;
+  token_type: "Bearer";
+  expires_at: string;
+};
+
+export type CustomerAddress = {
+  id: ApiId;
+  recipient_name: string;
+  recipient_phone: string;
+  province: string;
+  district: string | null;
+  ward: string;
+  street_address: string;
+  is_default: boolean;
+};
+
+export type CustomerAddressInput = Omit<CustomerAddress, "id">;
+
+export type ApiPagination = {
+  page: number;
+  limit: number;
+  total: number;
+  total_pages: number;
+};

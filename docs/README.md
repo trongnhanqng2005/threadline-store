@@ -15,16 +15,17 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 | `architecture/` | [01 System Topology](architecture/01-system-topology.md) | Hoàn thành V1 |
 | `architecture/` | [02 Backend Architecture](architecture/02-backend-architecture.md) | Hoàn thành V1 |
 | `architecture/` | [03 Frontend Architecture](architecture/03-frontend-architecture.md) | Hoàn thành V1 |
-| `architecture/adr/` | [4 ADR](architecture/README.md) | Hoàn thành; Accepted theo hướng đã chốt trong yêu cầu |
+| `architecture/adr/` | [5 ADR](architecture/README.md) | Hoàn thành; ADR-005 ghi nhận session mặc định và lựa chọn “Giữ đăng nhập” |
 | `api/` | [00 API Conventions](api/00-api-conventions.md) | Hoàn thành V1 |
-| `api/` | [01 Auth & Customer](api/01-auth-and-customer.md) | Hoàn thành V1 |
+| `api/` | [01 Auth & Customer](api/01-auth-and-customer.md) | Contract V1; auth, remember-me, hồ sơ và địa chỉ trong Slice 2; reset mật khẩu hoãn |
 | `api/` | [02 Catalog & Cart](api/02-catalog-and-cart.md) | Hoàn thành V1 |
 | `api/` | [03 Checkout, Coupons & Orders](api/03-checkout-coupons-and-orders.md) | Hoàn thành V1 |
 | `api/` | [04 Returns & Reviews](api/04-returns-and-reviews.md) | Hoàn thành V1 |
 | `api/` | [05 Admin Backoffice](api/05-admin-backoffice.md) | Hoàn thành V1 |
 | `specs/` | [Lát cắt 1](specs/slice-1-catalog.md) | Dữ liệu demo, catalog công khai và storefront |
+| `specs/` | [Lát cắt 2](specs/slice-2-auth-addresses.md) | Tài khoản, hồ sơ, sổ địa chỉ, test guard và nghiệm thu Slice 2; trạng thái review/test cần đối chiếu bằng chứng |
 | `design/` | [Design System](design/design-system.md) | Đã duyệt cho storefront |
-| `operations/` | [README](operations/README.md) | Chạy storefront local, migration, integration test và E2E |
+| `operations/` | [README](operations/README.md) | Tách DB dev/test Laragon, guard PHPUnit/E2E, smoke API và CI |
 
 ## Quy ước mã tài liệu
 
@@ -41,4 +42,4 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 
 1. Product requirements và business rules V1 đã được ghi tại `product/`.
 2. ERD/data dictionary đã đối chiếu DBML V1.1; kiến trúc topology/backend/frontend đã được ghi tại `architecture/`.
-3. API Contract V1 đã được ghi tại `api/`. Lát cắt 1 hiện thực hóa health, catalog công khai và thông tin cửa hàng. Trang chủ, danh sách và chi tiết sản phẩm dùng dữ liệu từ API. Auth, giỏ hàng, checkout và Admin thuộc các lát cắt sau.
+3. API Contract V1 đã được ghi tại `api/`. Lát cắt 1 hiện thực hóa health, catalog công khai và thông tin cửa hàng. Lát cắt 2 hiện thực hóa đăng ký/đăng nhập, hồ sơ và sổ địa chỉ; quên/đặt lại mật khẩu qua email chưa được triển khai. Giỏ hàng, checkout và Admin thuộc các lát cắt sau.

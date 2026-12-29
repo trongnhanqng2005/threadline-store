@@ -1,10 +1,46 @@
 # Operations
 
-## Chạy storefront local trên Windows
+## MySQL local trên Laragon
 
-Dùng terminal Laragon hoặc PowerShell có PHP 8.3+, Composer 2, MySQL 8 client và Node.js 20.19+ hoặc 22.12+. PHP cần bật `pdo_mysql`, `curl` và các extension do Composer yêu cầu. Chạy MySQL của Laragon trước. Dùng database riêng cho kiểm thử, ví dụ `threadline_test`.
+Cấu hình Laragon local phải có hai database riêng trong MySQL tại `127.0.0.1:3306`:
 
-Từ gốc dự án, nạp môi trường và cài dependency theo lockfile:
+| Database | Mục đích | Nội dung |
+|---|---|---|
+| `threadline_store` | Dev/demo persistent | Khi khởi tạo phải nạp migration `001_init_schema.sql` và demo data `002_seed_demo_data.sql`; sau khi khởi tạo có thể xem database trong HeidiSQL. Đây là database cho server dev. |
+| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp migration `001_init_schema.sql` và seed `002_seed_demo_data.sql` cho catalog/E2E fixtures; suite auth-only không cần catalog seed. |
+
+Không trỏ test vào `threadline_store`: Integration test tạo user/address, còn test visibility tạo và xóa fixture catalog. Playwright cũng đi qua API và có thể ghi dữ liệu. Nếu không xác nhận được effective database của cả API server và test runner là `threadline_store_test`, không chạy suite. Không dùng test command, reset, truncate hay cleanup trên database dev/demo.
+
+Từ gốc dự án, trước hết xác nhận MySQL của Laragon đang chạy trên port `3306`. Chỉ chạy `CREATE DATABASE` cho database chưa tồn tại. Trên `threadline_store`, chỉ chạy migration/seed khi khởi tạo database rỗng lần đầu; không chạy lại migration trên schema đã khởi tạo. Không xóa/recreate database này để sửa lỗi hoặc làm test xanh.
+
+Các bước dưới đây mô tả cấu hình cần thiết; kiểm tra hiện trạng trước khi chạy lệnh khởi tạo.
+
+```powershell
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p -e "CREATE DATABASE threadline_store CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store -e "source database/migrations/001_init_schema.sql"
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store -e "source database/migrations/002_seed_demo_data.sql"
+```
+
+Khởi tạo database test riêng bằng migration `001`:
+
+```powershell
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p -e "CREATE DATABASE threadline_store_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/001_init_schema.sql"
+```
+
+Nạp fixture catalog vào database test riêng khi chạy suite catalog/E2E:
+
+```powershell
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/002_seed_demo_data.sql"
+```
+
+Seed `002` chỉ dùng cho database demo/test. Upsert giúp chạy lại không tạo dòng seed trùng, nhưng sẽ áp lại giá trị demo lên sản phẩm và biến thể do seed quản lý; không chạy lại tùy tiện nếu đã chỉnh tay dữ liệu demo. Seed gồm 10 sản phẩm, ảnh sản phẩm WebP và biến thể hết hàng `TEE-INK-M`. Seed đổi URL ảnh SVG gốc của demo sang WebP, nhưng giữ URL ảnh tùy chỉnh. Seed tạo hai account `admin@threadline.local` và `customer@threadline.local`; credential demo chỉ dùng local/test, tuyệt đối không dùng trên production. Catalog Integration tests và storefront E2E cần dữ liệu demo trong `threadline_store_test`; suite auth-only có thể dùng schema không seed. Chỉ reset hoặc seed lại `threadline_store_test`, sau khi xác nhận đúng tên database trong lệnh và cấu hình test đang chạy.
+
+Chỉ chép `backend/.env.example` thành `backend/.env` khi chưa có `.env` local. File mẫu và fallback trong `backend/config/database.php` dùng database dev `threadline_store`; giữ `backend/.env` ở database này. Tạo `JWT_SECRET` riêng cho local, ngẫu nhiên và tối thiểu 32 bytes (có thể tạo chuỗi hex bằng `openssl rand -hex 32`); không dùng lại secret giữa local, CI và production. `JWT_TTL_SECONDS` mặc định là 3600 giây, tối đa 3600; `JWT_REMEMBER_TTL_SECONDS` mặc định là 604800 giây, tối đa 604800 và phải lớn hơn TTL thường. Cấu hình triển khai có thể giảm cả hai TTL. Dùng DB account có quyền tối thiểu cho đúng database; không dùng root cho ứng dụng. Không commit `.env` hay secret.
+
+## Cài dependency trên Windows
+
+Dùng terminal Laragon hoặc PowerShell có PHP 8.3+, Composer 2, MySQL 8 client và Node.js 20.19+ hoặc 22.12+. PHP cần bật `pdo_mysql`, `curl` và các extension do Composer yêu cầu. Từ gốc dự án:
 
 ```powershell
 . ./.codex/project-env.ps1
@@ -15,38 +51,104 @@ npm --prefix frontend ci
 npm --prefix frontend exec -- playwright install chromium
 ```
 
-Tạo database trống bằng tài khoản có quyền DDL, rồi chạy [migration 001](../../database/migrations/001_init_schema.sql) một lần từ gốc dự án. Thay `root` hoặc `3306` bằng thông tin máy local nếu cần.
+## Chạy và smoke API trên database dev
 
-```powershell
-mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p -e "CREATE DATABASE threadline_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci"
-mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_test -e "source database/migrations/001_init_schema.sql"
-mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_test -e "source database/migrations/002_seed_demo_data.sql"
-```
-
-Chỉ chạy [seed 002](../../database/migrations/002_seed_demo_data.sql) trên database demo hoặc kiểm thử riêng. Có thể chạy lại 002 để nạp lại dữ liệu mẫu mà không tạo bản ghi trùng. Seed gồm 10 sản phẩm, ảnh WebP theo màu và biến thể hết hàng `TEE-INK-M`. Khi chạy lại, seed nâng cấp URL SVG gốc của ảnh demo sang WebP; URL ảnh tùy chỉnh và ảnh khác được giữ nguyên. Các upsert sản phẩm/biến thể vẫn áp dụng lại giá trị demo như trước. Hai tài khoản `admin@threadline.local` và `customer@threadline.local` dùng mật khẩu demo `ThreadlineDemo!2026`. Chưa có chức năng đăng nhập. Không nạp seed lên production.
-
-Chép `backend/.env.example` thành `backend/.env` và điền `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` và `DB_PASSWORD` bằng thông tin của database local. Dùng tài khoản ứng dụng riêng với quyền tối thiểu. PHPUnit dùng cùng cấu hình DB để xác minh kết nối PDO. Trong một terminal, chạy từ gốc dự án:
+Chạy MySQL Laragon và bảo đảm `backend/.env` trỏ vào `threadline_store`. Trong một PowerShell từ gốc dự án, khởi động API dev:
 
 ```powershell
 $public = (Resolve-Path backend/public).Path
 php -S 127.0.0.1:18080 -t $public (Join-Path $public 'index.php')
 ```
 
-Trong terminal khác, chạy `npm --prefix frontend run dev` và mở `http://127.0.0.1:5173`. Vite proxy `/api` và `/uploads` đến `http://127.0.0.1:18080`. Nếu đổi cổng PHP, đặt `BACKEND_PROXY_TARGET` tương ứng trong `frontend/.env.local` và đặt `HEALTH_TEST_BASE_URL` cho PHPUnit.
-
-## Kiểm tra
-
-Giữ PHP và MySQL chạy. Từ gốc dự án, chạy:
+Trong terminal khác, chạy Vite và mở `http://127.0.0.1:5173`:
 
 ```powershell
-. ./.codex/project-env.ps1
+npm --prefix frontend run dev
+```
+
+Mặc định Vite proxy `/api` và `/uploads` đến `http://127.0.0.1:18080`; `BACKEND_PROXY_TARGET` có thể đổi target bằng `frontend/.env.local` hoặc process environment.
+
+Smoke test cho mỗi lát cắt dùng API dev thật nhưng không ghi dữ liệu:
+
+```powershell
+curl.exe -i http://127.0.0.1:18080/api/v1/health
+curl.exe -i http://127.0.0.1:18080/api/v1/products
+```
+
+Kiểm tra lỗi validation bằng đăng ký với body sai để nhận `422`; kiểm tra email trùng bằng email demo có sẵn `customer@threadline.local` để nhận `409`. Dùng cấu trúc body trong [Auth & Customer API](../api/01-auth-and-customer.md). Không đăng ký một tài khoản mới trong `threadline_store` để smoke test; luồng ghi thành công thuộc test database.
+
+Để xác minh API phản hồi khi database không truy cập được, xác nhận một port HTTP còn trống rồi mở **một server process riêng** trên port đó (ví dụ `18083`) với override chỉ trong PowerShell process đó. Lệnh này không sửa `.env` và không dừng MySQL:
+
+```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '1'
+$env:DB_DATABASE = 'threadline_store'
+$public = (Resolve-Path backend/public).Path
+php -S 127.0.0.1:18083 -t $public (Join-Path $public 'index.php')
+# Ctrl+C chỉ dừng PHP. Sau đó xóa override bên dưới hoặc đóng shell riêng này.
+Remove-Item Env:DB_HOST, Env:DB_PORT, Env:DB_DATABASE -ErrorAction SilentlyContinue
+```
+
+Từ terminal khác gọi `curl.exe -i http://127.0.0.1:18083/api/v1/products`. Không có kết nối MySQL trả `503 DATABASE_UNAVAILABLE`; lỗi SQL/application ngoài nhóm connection trả safe `500 INTERNAL_ERROR`. `Ctrl+C` chỉ dừng server PHP; các environment override vẫn còn trong shell cho đến khi xóa bằng các lệnh trên hoặc đóng shell. Không dùng port/config lỗi này cho test server.
+
+## Guard và PHPUnit Unit/Integration
+
+`composer test:unit` chạy `backend/phpunit.unit.xml`, dùng `vendor/autoload.php` làm bootstrap và không kết nối database. Các Unit test kiểm tra validator/chuẩn hóa dữ liệu, JWT helper/TTL và exception mapping. Không cần DB test credentials hoặc API server cho Unit.
+
+Integration dùng MySQL thật. `CatalogApiTest` cần seed demo; auth/address tests ghi test rows; `ProductVisibilityTest` tạo và cleanup catalog fixture. Chỉ chạy Integration với `threadline_store_test`. Composer `test:integration` gọi `backend/tests/run-tests.php`: wrapper nạp scoped test environment, rồi kiểm tra API readiness và gọi `Tests\Support\TestDatabaseGuard` trước khi mở PHPUnit. Guard yêu cầu host chính xác `127.0.0.1`, port `3306`, database đúng tuyệt đối `threadline_store_test`, mở PDO và xác nhận `SELECT DATABASE()`. PHPUnit bootstrap lặp lại readiness và kết nối test DB. Mọi target khác, bao gồm DB dev, bị từ chối.
+
+`backend/.env` giữ target dev. Đặt `DB_HOST`, `DB_PORT`, `DB_DATABASE` đúng test target trong từng PowerShell process riêng cho API test server và PHPUnit runner; runner kiểm tra process target trước khi nạp local test environment rồi xác minh effective config sau đó. Không sửa `.env` để chạy test. Username/password có thể đến từ environment của process hoặc `backend/.env.test.local` bị ignore; không ghi DB password hoặc secret vào lệnh/tài liệu. Dùng database account riêng có quyền DML tối thiểu chỉ trên `threadline_store_test`; account chạy ứng dụng/test không cần quyền DDL.
+
+Trong PowerShell API riêng, đặt test DB target `127.0.0.1:3306/threadline_store_test`, credentials và `HEALTH_TEST_BASE_URL=http://127.0.0.1:18082`, rồi khởi chạy guarded router (không chạy trực tiếp `public/index.php`):
+
+```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '3306'
+$env:DB_DATABASE = 'threadline_store_test'
+$env:DB_USERNAME = Read-Host 'Username app account chỉ có quyền trên threadline_store_test'
+$testDbPassword = Read-Host 'Password test database' -AsSecureString
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $testDbPassword).Password
+$env:HEALTH_TEST_BASE_URL = 'http://127.0.0.1:18082'
+$public = (Resolve-Path backend/public).Path
+$router = (Resolve-Path backend/tests/support/test-router.php).Path
+php -S 127.0.0.1:18082 -t $public $router
+```
+
+Guard đọc tùy chọn DB credentials từ `backend/.env.test.local` nếu chúng chưa có trong process environment; file này local, bị ignore và không được commit. Target host/port/database vẫn phải đúng test target; runner từ chối process target sai và tiếp tục từ chối effective config sai sau khi nạp local test environment. Router path `/__test/ready` chỉ trả ready sau khi `TestDatabaseGuard::connect()` xác minh đúng test database; mỗi API request kiểm tra lại DB trước khi route đến `backend/public/index.php`.
+
+Trong PowerShell PHPUnit riêng đặt cùng `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `HEALTH_TEST_BASE_URL` hoặc dùng file local test-only đã nêu, rồi chạy:
+
+```powershell
 composer --working-dir=backend test:integration
-npm --prefix frontend run build
+```
+
+Guard dừng trước mutation của suite nếu xác minh database hoặc API readiness thất bại. Dừng API server bằng Ctrl+C khi xong, sau đó đóng shell hoặc xóa environment test-only. Không dừng Laragon MySQL để giả lập lỗi kết nối.
+
+Chạy hai tầng PHP bằng lệnh riêng:
+
+```powershell
+composer --working-dir=backend test:unit
+composer --working-dir=backend test:integration
+```
+
+`composer test` gọi guarded runner cho `Integration,Unit`; composer script chạy riêng `test:integration` cũng gọi guarded runner. `composer test:unit` gọi thẳng PHPUnit với `phpunit.unit.xml`, không cần DB/API. CI chạy Unit và Integration như hai step riêng.
+
+## Playwright E2E với API test riêng
+
+Giữ guarded backend test server ở `127.0.0.1:18082` và xác nhận process của nó dùng đúng DB target ở trên. Playwright config xác thực URL/port và nhận readiness proof `{"status":"ready","database":"threadline_store_test"}` trước khi chạy test. Vite `e2e` mode proxy API và uploads đến endpoint guarded cố định này, không dùng dev proxy target. Chạy:
+
+```powershell
 npm --prefix frontend run test:e2e
 ```
 
-PHPUnit kiểm tra health và API catalog qua HTTP với MySQL thật. Dùng cùng database kiểm thử cho PHPUnit và PHP server. Test ẩn sản phẩm cần quyền SELECT, INSERT và DELETE để tạo rồi dọn các bản ghi tạm trong categories, products và product_variants. Playwright khởi động Vite trên cổng `4173` và kiểm tra luồng chọn sản phẩm, màu, size và trạng thái hết hàng trên Chromium. Cache và báo cáo nằm trong `.artifacts/`. GitHub Actions chạy trên push vào `main` và PR hướng tới `main`, lưu báo cáo và log nếu thất bại.
+Playwright khởi động Vite trên `127.0.0.1:4173` bằng Chromium, không reuse server Vite có sẵn và ghi report/cache vào `.artifacts/`. Auth E2E tắt trace để token Bearer không bị ghi vào trace artifact. API server phải chạy sẵn trên `18082`; không proxy E2E tới API dev `18080`.
 
-## Ranh giới triển khai
+## CI hiện tại và giới hạn guard
 
-Khi triển khai thật, Nginx phục vụ build frontend (fallback về `index.html` cho `/products` và `/products/{slug}`), định tuyến `/api/` vào `backend/public/index.php` qua PHP-FPM và phục vụ `/uploads/` như tệp tĩnh. Cấu hình Nginx phải chặn truy cập hoặc thực thi PHP dưới `/uploads/`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.
+`.github/workflows/ci.yml` tạo MySQL 8.4 disposable với database `threadline_store_test`, chạy PHP lint và Unit, áp migration `001` + seed `002`, chạy guarded router trên `18082`, rồi chạy Integration, frontend build và Chromium E2E. CI dùng giá trị test-only cùng database tạm, không dùng dữ liệu Laragon. Cấu hình CI không phải bằng chứng run đã pass; chỉ báo kết quả Actions đã quan sát.
+
+Runner guard bảo vệ các đường chạy PHPUnit Integration và E2E; guard không kiểm soát SQL thủ công hoặc request gửi thẳng tới server không guarded. Giữ `backend/.env` ở `threadline_store`, chỉ dùng guarded router đã hướng dẫn cho test, và xác minh target effective khi tự chạy server hoặc lệnh database.
+
+## Ranh giới triển khai production
+
+Khi triển khai thật, Nginx phục vụ build frontend (fallback về `index.html` cho `/products` và `/products/{slug}`), định tuyến `/api/` vào `backend/public/index.php` qua PHP-FPM và phục vụ `/uploads/` như tệp tĩnh. Cấu hình Nginx phải chặn truy cập hoặc thực thi PHP dưới `/uploads/`. Trước production rollout, cần chốt và triển khai kiểm soát chống thử credential tự động cho đăng nhập/đăng ký; API hiện chưa có rate limiting hoặc auth `429`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.

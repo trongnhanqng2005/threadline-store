@@ -5,16 +5,23 @@ declare(strict_types=1);
 trait ApiTestSupport
 {
     /** @return array{status: int, body: string, json: array<string, mixed>} */
-    protected function request(string $path): array
+    protected function request(string $path, string $method = 'GET', ?array $json = null, array $headers = []): array
     {
-        $baseUrl = getenv('HEALTH_TEST_BASE_URL') ?: 'http://127.0.0.1:18080';
+        $baseUrl = getenv('HEALTH_TEST_BASE_URL') ?: 'http://127.0.0.1:18082';
         $curl = curl_init(rtrim($baseUrl, '/') . $path);
         self::assertNotFalse($curl);
         curl_setopt_array($curl, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => 10,
-            CURLOPT_HTTPHEADER => ['Accept: application/json'],
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_HTTPHEADER => array_merge(
+                ['Accept: application/json', 'Content-Type: application/json'],
+                $headers,
+            ),
         ]);
+        if ($json !== null) {
+            curl_setopt($curl, CURLOPT_POSTFIELDS, json_encode($json, JSON_THROW_ON_ERROR));
+        }
 
         $body = curl_exec($curl);
         $error = curl_error($curl);
@@ -27,5 +34,25 @@ trait ApiTestSupport
             'body' => $body,
             'json' => json_decode($body, true, 512, JSON_THROW_ON_ERROR),
         ];
+    }
+
+    /** @return array<string, string> */
+    protected function bearer(string $token): array
+    {
+        return ['Authorization: Bearer ' . $token];
+    }
+
+    /** @return array<string, mixed> */
+    protected function registerUser(string $suffix): array
+    {
+        $response = $this->request('/api/v1/auth/register', 'POST', [
+            'full_name' => 'Integration ' . $suffix,
+            'email' => $suffix . '@example.test',
+            'phone' => '09' . substr(hash('sha256', $suffix), 0, 8),
+            'password' => 'StrongPass123!',
+        ]);
+        self::assertSame(201, $response['status'], $response['body']);
+
+        return $response['json']['data'];
     }
 }
