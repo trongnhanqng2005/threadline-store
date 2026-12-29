@@ -7,7 +7,7 @@ Cấu hình Laragon local phải có hai database riêng trong MySQL tại `127.
 | Database | Mục đích | Nội dung |
 |---|---|---|
 | `threadline_store` | Dev/demo persistent | Khi khởi tạo phải nạp migration `001_init_schema.sql` và demo data `002_seed_demo_data.sql`; sau khi khởi tạo có thể xem database trong HeidiSQL. Đây là database cho server dev. |
-| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp migration `001_init_schema.sql` và seed `002_seed_demo_data.sql` cho catalog/E2E fixtures; suite auth-only không cần catalog seed. |
+| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp migration `001_init_schema.sql`, seed `002_seed_demo_data.sql` cho catalog/E2E fixtures, rồi migration `003_cart_sync_receipts.sql`; suite auth-only không cần catalog seed. CI áp dụng `001`, `002`, rồi `003`. |
 
 Không trỏ test vào `threadline_store`: Integration test tạo user/address, còn test visibility tạo và xóa fixture catalog. Playwright cũng đi qua API và có thể ghi dữ liệu. Nếu không xác nhận được effective database của cả API server và test runner là `threadline_store_test`, không chạy suite. Không dùng test command, reset, truncate hay cleanup trên database dev/demo.
 
@@ -28,11 +28,19 @@ mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p -e "CREATE
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/001_init_schema.sql"
 ```
 
+Nạp seed `002` nếu suite cần catalog demo, sau đó áp migration `003_cart_sync_receipts.sql` vào database test:
+
+```powershell
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/003_cart_sync_receipts.sql"
+```
+
 Nạp fixture catalog vào database test riêng khi chạy suite catalog/E2E:
 
 ```powershell
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/002_seed_demo_data.sql"
 ```
+
+Migration schema `003_cart_sync_receipts.sql` cần được áp dụng đúng một lần trên database test và các database ứng dụng đã có schema `001`; không chạy lại `001`/`002` trên database hiện hữu. Worker của lát cắt không tự áp migration local.
 
 Seed `002` chỉ dùng cho database demo/test. Upsert giúp chạy lại không tạo dòng seed trùng, nhưng sẽ áp lại giá trị demo lên sản phẩm và biến thể do seed quản lý; không chạy lại tùy tiện nếu đã chỉnh tay dữ liệu demo. Seed gồm 10 sản phẩm, ảnh sản phẩm WebP và biến thể hết hàng `TEE-INK-M`. Seed đổi URL ảnh SVG gốc của demo sang WebP, nhưng giữ URL ảnh tùy chỉnh. Seed tạo hai account `admin@threadline.local` và `customer@threadline.local`; credential demo chỉ dùng local/test, tuyệt đối không dùng trên production. Catalog Integration tests và storefront E2E cần dữ liệu demo trong `threadline_store_test`; suite auth-only có thể dùng schema không seed. Chỉ reset hoặc seed lại `threadline_store_test`, sau khi xác nhận đúng tên database trong lệnh và cấu hình test đang chạy.
 
@@ -116,6 +124,23 @@ php -S 127.0.0.1:18082 -t $public $router
 
 Guard đọc tùy chọn DB credentials từ `backend/.env.test.local` nếu chúng chưa có trong process environment; file này local, bị ignore và không được commit. Target host/port/database vẫn phải đúng test target; runner từ chối process target sai và tiếp tục từ chối effective config sai sau khi nạp local test environment. Router path `/__test/ready` chỉ trả ready sau khi `TestDatabaseGuard::connect()` xác minh đúng test database; mỗi API request kiểm tra lại DB trước khi route đến `backend/public/index.php`.
 
+Cart Integration có test gửi đồng thời hai request đặt hàng đến hai API process để kiểm tra cạnh tranh cập nhật tồn kho. Vì vậy, trong PowerShell thứ hai, chạy một guarded router khác với cùng DB target và credentials nhưng trên port `18083`; không đổi `backend/.env`:
+
+```powershell
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = '3306'
+$env:DB_DATABASE = 'threadline_store_test'
+$env:DB_USERNAME = Read-Host 'Username app account chỉ có quyền trên threadline_store_test'
+$testDbPassword = Read-Host 'Password test database' -AsSecureString
+$env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $testDbPassword).Password
+$env:HEALTH_TEST_BASE_URL = 'http://127.0.0.1:18083'
+$public = (Resolve-Path backend/public).Path
+$router = (Resolve-Path backend/tests/support/test-router.php).Path
+php -S 127.0.0.1:18083 -t $public $router
+```
+
+Trước khi chạy Integration, xác nhận cả hai endpoint `http://127.0.0.1:18082/__test/ready` và `http://127.0.0.1:18083/__test/ready` trả chính xác `{"status":"ready","database":"threadline_store_test"}`. Giữ cả hai process chạy trong suốt suite. Lệnh PHPUnit vẫn dùng `HEALTH_TEST_BASE_URL=http://127.0.0.1:18082`; test cart tự kiểm tra readiness của cả hai endpoint trước khi gửi requests đồng thời. Process phụ tồn tại để hai request thực sự đi qua hai HTTP server độc lập trong khi cùng khóa/ghi trên một MySQL test database, không nhằm tạo thêm database hay thay thế E2E server.
+
 Trong PowerShell PHPUnit riêng đặt cùng `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `HEALTH_TEST_BASE_URL` hoặc dùng file local test-only đã nêu, rồi chạy:
 
 ```powershell
@@ -145,7 +170,7 @@ Playwright khởi động Vite trên `127.0.0.1:4173` bằng Chromium, không re
 
 ## CI hiện tại và giới hạn guard
 
-`.github/workflows/ci.yml` tạo MySQL 8.4 disposable với database `threadline_store_test`, chạy PHP lint và Unit, áp migration `001` + seed `002`, chạy guarded router trên `18082`, rồi chạy Integration, frontend build và Chromium E2E. CI dùng giá trị test-only cùng database tạm, không dùng dữ liệu Laragon. Cấu hình CI không phải bằng chứng run đã pass; chỉ báo kết quả Actions đã quan sát.
+`.github/workflows/ci.yml` tạo MySQL 8.4 disposable với database `threadline_store_test`, chạy PHP lint và Unit, áp migration `001` + seed `002` + migration `003`, chạy hai guarded router trên `18082` và `18083` cùng database, xác minh readiness JSON chính xác của cả hai, rồi chạy Integration, frontend build và Chromium E2E qua proxy vẫn cố định ở `18082`. Cả hai process đều được dừng ở cleanup và log được giữ trong `.artifacts/ci/` để upload khi job thất bại. CI dùng giá trị test-only cùng database tạm, không dùng dữ liệu Laragon. Cấu hình CI không phải bằng chứng run đã pass; chỉ báo kết quả Actions đã quan sát.
 
 Runner guard bảo vệ các đường chạy PHPUnit Integration và E2E; guard không kiểm soát SQL thủ công hoặc request gửi thẳng tới server không guarded. Giữ `backend/.env` ở `threadline_store`, chỉ dùng guarded router đã hướng dẫn cho test, và xác minh target effective khi tự chạy server hoặc lệnh database.
 

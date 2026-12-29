@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, ChevronRight } from "lucide-react";
 import { StorefrontLayout } from "@/components/layout/storefront-layout";
 import { getProductBySlug, getStorefrontSettings } from "@/features/catalog/api";
@@ -7,6 +7,9 @@ import { CatalogMessage } from "@/features/catalog/components/catalog-ui";
 import { ApiError } from "@/lib/api-client";
 import { formatVnd } from "@/lib/formatters";
 import type { ProductVariant } from "@/types/api";
+import { useAuth } from "@/features/auth/auth-context";
+import { addCartItem } from "@/features/cart/api";
+import { addGuestCartLine, observeCartPrice } from "@/features/cart/guest-cart";
 
 function canPurchase(variant: ProductVariant) {
   return variant.is_active && variant.stock_quantity > 0;
@@ -17,6 +20,8 @@ function firstVariant(variants: ProductVariant[]) {
 }
 
 export function ProductDetailPage({ slug }: { slug: string }) {
+  const auth = useAuth();
+  const queryClient = useQueryClient();
   const productQuery = useQuery({
     queryKey: ["product", slug],
     queryFn: ({ signal }) => getProductBySlug(slug, signal),
@@ -30,6 +35,9 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   const product = productQuery.data;
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
   const [activeImage, setActiveImage] = useState(0);
+  const [adding, setAdding] = useState(false);
+  const [addMessage, setAddMessage] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
 
   if (productQuery.isPending) {
     return (
@@ -84,6 +92,33 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     return items;
   }, []);
   const selectedCanPurchase = selectedVariant ? canPurchase(selectedVariant) : false;
+
+  async function addSelectedVariant() {
+    if (!selectedVariant || !selectedCanPurchase) return;
+    setAdding(true);
+    setAddMessage(null);
+    setAddError(null);
+    try {
+      if (auth.status === "authenticated") {
+        await addCartItem(String(selectedVariant.id), 1);
+        observeCartPrice(String(selectedVariant.id), selectedVariant.price);
+        void queryClient.invalidateQueries({ queryKey: ["customer-cart"] });
+      } else {
+        const stored = addGuestCartLine({
+          variant_id: String(selectedVariant.id),
+          product_slug: productData.slug,
+          quantity: 1,
+        });
+        if (!stored) throw new Error("storage");
+        observeCartPrice(String(selectedVariant.id), selectedVariant.price);
+      }
+      setAddMessage("Đã thêm sản phẩm vào giỏ hàng.");
+    } catch {
+      setAddError("Chưa thể thêm sản phẩm. Tồn kho có thể vừa thay đổi, hãy thử lại.");
+    } finally {
+      setAdding(false);
+    }
+  }
 
   function chooseColor(colorId: string | number) {
     const variants = productData.variants.filter((variant) => String(variant.color.id) === String(colorId));
@@ -217,13 +252,13 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
             </dl>
 
-            <button type="button" disabled className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 bg-primary px-6 text-sm font-semibold text-primary-foreground disabled:cursor-not-allowed disabled:bg-secondary disabled:text-foreground">
-              {!selectedVariant?.is_active ? "Không khả dụng" : selectedVariant.stock_quantity === 0 ? "Tạm hết hàng" : "Giỏ hàng chưa khả dụng"}
+            <button type="button" disabled={!selectedCanPurchase || adding} onClick={() => void addSelectedVariant()} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-[var(--color-ink-600)] disabled:cursor-not-allowed disabled:bg-secondary disabled:text-foreground">
+              {adding ? "Đang thêm…" : !selectedVariant?.is_active ? "Không khả dụng" : selectedVariant.stock_quantity === 0 ? "Tạm hết hàng" : "Thêm vào giỏ hàng"}
               {selectedCanPurchase ? <ArrowRight aria-hidden="true" className="size-4" /> : null}
             </button>
-            <p className="mt-3 text-center text-sm leading-relaxed text-muted-foreground">
-              {selectedCanPurchase ? "Tính năng giỏ hàng sẽ được tích hợp ở lát cắt sau." : "Biến thể này hiện chưa thể đặt mua."}
-            </p>
+            {addMessage ? <p role="status" className="mt-3 text-center text-sm">{addMessage} <a href="/cart" className="font-medium underline underline-offset-4">Xem giỏ hàng</a></p> : null}
+            {addError ? <p role="alert" className="mt-3 text-center text-sm text-destructive">{addError}</p> : null}
+            {!selectedCanPurchase && !addError ? <p className="mt-3 text-center text-sm leading-relaxed text-muted-foreground">Biến thể này hiện chưa thể đặt mua.</p> : null}
 
             <div className="mt-8 space-y-6 border-t border-border-subtle pt-6 text-sm leading-relaxed">
               <section aria-labelledby="product-material-heading">

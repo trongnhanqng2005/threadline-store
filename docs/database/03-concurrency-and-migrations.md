@@ -50,6 +50,7 @@ Foreign key columns và unique declarations được ghi trong Data Dictionary. 
 ## Quy ước SQL migration
 
 - Lưu migration trong `/database/migrations/` theo thứ tự tên tuần tự. [`001_init_schema.sql`](../../database/migrations/001_init_schema.sql) là migration đầu tiên.
+- [`003_cart_sync_receipts.sql`](../../database/migrations/003_cart_sync_receipts.sql) tạo receipt idempotency theo cart; áp dụng một lần sau schema `001` (và seed `002` nếu có) trên từng môi trường trước khi bật guest-sync clients gửi khóa.
 - Một migration chỉ triển khai một thay đổi logic rõ; chạy theo thứ tự tăng dần trên mỗi môi trường và ghi nhận migration đã chạy trong cơ chế migration runner.
 - Không chỉnh sửa/xóa migration đã áp dụng ở môi trường dùng chung; tạo migration mới để sửa schema.
 - Migration khởi tạo phải ánh xạ đúng `database/schema.dbml` V1.1. Schema change cần cập nhật DBML và ADR/spec trước khi viết migration.

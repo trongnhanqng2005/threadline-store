@@ -223,6 +223,17 @@ Table cart_items {
   }
 }
 
+Table cart_sync_receipts {
+  cart_id bigint [not null]
+  operation_key char(36) [not null, note: 'Stable UUID for one guest cart merge; unique per cart']
+  payload_sha256 char(64) [not null, note: 'Binds an operation key to normalized guest quantities']
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (cart_id, operation_key) [pk]
+  }
+}
+
 Table coupons {
   id int [pk, increment]
   code varchar(50) [not null, unique]
@@ -412,6 +423,7 @@ Ref: product_images.color_id > colors.id
 Ref: carts.user_id - users.id
 Ref: cart_items.cart_id > carts.id
 Ref: cart_items.variant_id > product_variants.id
+Ref: cart_sync_receipts.cart_id > carts.id [delete: cascade]
 
 Ref: orders.user_id > users.id
 Ref: orders.coupon_id > coupons.id
@@ -456,6 +468,7 @@ TableGroup catalog_and_inventory {
 TableGroup cart_and_promotions {
   carts
   cart_items
+  cart_sync_receipts
   coupons
 }
 

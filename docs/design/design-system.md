@@ -2,7 +2,7 @@
 
 **Current direction:** V2 redesign approved
 **Gate:** Independent visual review passed; implementation may proceed within documented API and open-question constraints.
-**Scope:** Home, product listing, and product detail.
+**Scope:** Home, product listing, product detail, and the Slice 3 cart, checkout and customer-order pages.
 
 ## Source of truth
 
@@ -10,6 +10,9 @@
 - [Home override](../../design-system/threadline-store/pages/home.md)
 - [Products override](../../design-system/threadline-store/pages/products.md)
 - [Product detail override](../../design-system/threadline-store/pages/product-detail.md)
+- [Cart override](../../design-system/threadline-store/pages/cart.md)
+- [Checkout override](../../design-system/threadline-store/pages/checkout.md)
+- [Customer orders override](../../design-system/threadline-store/pages/orders.md)
 - [Static V2 preview](../../design-system/threadline-store/preview.html)
 
 Page overrides inherit the master and define only their page-specific layout and behavior. This V2 direction replaces the prior cream/navy/rust palette and illustrated garment art direction.
@@ -25,3 +28,5 @@ For the requested demo, use photorealistic synthetic fashion assets generated wi
 ## Documentation
 
 The design system defines visual and interaction rules only. Existing API and business behavior remain authoritative. The master contains token layers, contrast evidence, typography, responsive rules, component states, CLI recommendation reconciliation, confirmed decisions, proposals, and open questions.
+
+Slice 3 behavior is specified in [Slice 3 — Cart, COD checkout and customer orders](../specs/slice-3-cart-checkout.md). Its page overrides inherit the master; they add interaction checks without replacing the approved visual direction.

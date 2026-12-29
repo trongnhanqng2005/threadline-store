@@ -127,3 +127,75 @@ export type ApiPagination = {
   total: number;
   total_pages: number;
 };
+
+export type CartItem = {
+  id?: ApiId;
+  variant_id: ApiId;
+  quantity: number;
+  product: { id: ApiId; name: string; slug?: string; image_url: string | null };
+  variant: {
+    sku: string;
+    color_name: string;
+    size_name: string;
+    price: string;
+    stock_quantity: number;
+    is_active?: boolean;
+  };
+};
+
+export type CustomerCart = {
+  id: ApiId | null;
+  items: CartItem[];
+  warnings?: unknown[];
+};
+
+export type CheckoutPreview = {
+  items: Array<{
+    variant_id: ApiId;
+    quantity: number;
+    unit_price: string;
+    line_total: string;
+  }>;
+  subtotal_amount: string;
+  discount_amount: string;
+  shipping_fee: string;
+  total_amount: string;
+  payment_method: "cod";
+  quote_token: string;
+};
+
+export type CustomerOrderSummary = {
+  id: ApiId;
+  order_code: string;
+  order_status: string;
+  payment_status: string;
+  total_amount: string;
+  created_at: string;
+};
+
+export type CustomerOrder = CustomerOrderSummary & {
+  payment_method: "cod";
+  recipient_name: string;
+  recipient_phone: string;
+  shipping_address: string;
+  subtotal_amount: string;
+  discount_amount: string;
+  shipping_fee: string;
+  items: Array<{
+    id: ApiId;
+    variant_id: ApiId;
+    product_name: string;
+    variant_sku: string;
+    color_name: string;
+    size_name: string;
+    unit_price: string;
+    quantity: number;
+  }>;
+  status_history: Array<{
+    id: ApiId;
+    from_status: string | null;
+    to_status: string;
+    note: string | null;
+    created_at: string;
+  }>;
+};

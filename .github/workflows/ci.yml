@@ -94,25 +94,34 @@ jobs:
         run: |
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/001_init_schema.sql
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/002_seed_demo_data.sql
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/003_cart_sync_receipts.sql
 
       - name: Start guarded test API
         run: |
           set -euo pipefail
           php -S 127.0.0.1:18082 -t backend/public backend/tests/support/test-router.php > .artifacts/ci/backend-server.log 2>&1 &
           echo "$!" > .artifacts/ci/backend-server.pid
+          php -S 127.0.0.1:18083 -t backend/public backend/tests/support/test-router.php > .artifacts/ci/backend-server-secondary.log 2>&1 &
+          echo "$!" > .artifacts/ci/backend-server-secondary.pid
 
-          ready=0
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent "$HEALTH_TEST_BASE_URL/__test/ready" | grep -Fq '"database":"threadline_store_test"'; then
-              ready=1
-              break
+          expected='{"status":"ready","database":"threadline_store_test"}'
+          for base_url in "$HEALTH_TEST_BASE_URL" http://127.0.0.1:18083; do
+            ready=0
+            for attempt in $(seq 1 30); do
+              response="$(curl --fail --silent "$base_url/__test/ready" || true)"
+              if [ "$response" = "$expected" ]; then
+                ready=1
+                break
+              fi
+              sleep 1
+            done
+            if [ "$ready" -ne 1 ]; then
+              cat .artifacts/ci/backend-server.log
+              cat .artifacts/ci/backend-server-secondary.log
+              echo "Guarded API readiness failed for $base_url: $response"
+              exit 1
             fi
-            sleep 1
           done
-          if [ "$ready" -ne 1 ]; then
-            cat .artifacts/ci/backend-server.log
-            exit 1
-          fi
 
       - name: Run PHPUnit Integration suite on MySQL
         run: composer --working-dir=backend test:integration
@@ -126,9 +135,11 @@ jobs:
       - name: Stop guarded test API
         if: always()
         run: |
-          if [ -f .artifacts/ci/backend-server.pid ]; then
-            kill "$(cat .artifacts/ci/backend-server.pid)" 2>/dev/null || true
-          fi
+          for pid_file in .artifacts/ci/backend-server.pid .artifacts/ci/backend-server-secondary.pid; do
+            if [ -f "$pid_file" ]; then
+              kill "$(cat "$pid_file")" 2>/dev/null || true
+            fi
+          done
 
       - name: Upload Playwright report and CI logs
         if: failure()

@@ -145,16 +145,14 @@ export function StorefrontLayout({
               <UserRound aria-hidden="true" className="size-5" strokeWidth={1.6} />
               <span className="hidden 2xl:inline">Tài khoản</span>
             </a>
-            <button
-              type="button"
-              disabled
-              aria-label="Giỏ hàng — chưa khả dụng"
-              title="Giỏ hàng chưa khả dụng"
-              className="inline-flex min-h-11 min-w-11 cursor-not-allowed items-center justify-center gap-2 text-sm text-muted-foreground opacity-70"
+            <a
+              href="/cart"
+              aria-label="Giỏ hàng"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 text-sm hover:bg-secondary"
             >
               <ShoppingBag aria-hidden="true" className="size-5" strokeWidth={1.6} />
               <span className="hidden 2xl:inline">Giỏ hàng</span>
-            </button>
+            </a>
           </div>
         </div>
       </header>

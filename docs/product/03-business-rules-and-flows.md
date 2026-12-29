@@ -5,12 +5,12 @@
 | Mã | Quy tắc |
 |---|---|
 | `BR-01` | SKU, giá và tồn thuộc từng biến thể màu/size. Chỉ biến thể hoạt động được mua; số lượng yêu cầu phải hợp lệ và không vượt tồn có thể giữ. |
-| `BR-02` | Backend tính lại toàn bộ giá hàng, giảm giá coupon, phí vận chuyển cố định và tổng COD. Không tin tổng do client gửi. |
+| `BR-02` | Backend tính lại giá hàng, giảm giá coupon (khi coupon được triển khai), phí vận chuyển cố định và tổng COD. Không tin tổng do client gửi. Trong Slice 3, coupon được hoãn và discount là `0.00`; phí vận chuyển lấy từ `store_settings`. |
 | `BR-03` | Khi tạo đơn, lưu snapshot nhận hàng và dòng hàng/giá để thay đổi catalog hoặc địa chỉ sau đó không làm đổi lịch sử đơn. |
 | `BR-04` | Đặt hàng và trừ tồn phải nguyên tử. Cập nhật tồn chỉ thành công nếu đủ số lượng trong lúc khóa dòng biến thể. |
-| `BR-05` | Coupon phải đang hiệu lực và đạt điều kiện. `usage_limit` giới hạn tổng lượt; `usage_limit_per_user` giới hạn cho một người dùng. Kiểm tra và tăng `used_count` trong cùng transaction với tạo đơn. |
-| `BR-06` | Đơn đi theo trạng thái `pending` → `preparing` → `shipping` → `delivered`; yêu cầu hủy dùng `cancel_requested`, quyết định cuối có thể là `cancelled` nếu chuyển trạng thái hợp lệ. Không đồng nhất trạng thái đơn và trạng thái thanh toán. |
-| `BR-07` | Chỉ hoàn tồn khi hủy được chấp nhận trước khi giao; hoàn đúng số lượng mỗi biến thể và chỉ một lần. Đơn đã giao không dùng luồng hủy để hoàn hàng. |
+| `BR-05` | Khi coupon được triển khai, coupon phải đang hiệu lực và đạt điều kiện. `usage_limit` giới hạn tổng lượt; `usage_limit_per_user` giới hạn cho một người dùng. Kiểm tra và tăng `used_count` trong cùng transaction với tạo đơn. Coupon được hoãn khỏi Slice 3. |
+| `BR-06` | Đơn đi theo trạng thái `pending` → `preparing` → `shipping` → `delivered`; yêu cầu hủy dùng `cancel_requested`, quyết định cuối có thể là `cancelled` nếu chuyển trạng thái hợp lệ. Trong Slice 3, khách chỉ có thể yêu cầu hủy khi đơn `pending`; duyệt/từ chối của nhân viên thuộc phạm vi sau. Không đồng nhất trạng thái đơn và trạng thái thanh toán. |
+| `BR-07` | Chỉ hoàn tồn khi hủy được chấp nhận trước khi giao; hoàn đúng số lượng mỗi biến thể và chỉ một lần. Tồn vẫn được giữ khi khách gửi yêu cầu hủy. Duyệt hủy và hoàn tồn chưa thuộc Slice 3. Đơn đã giao không dùng luồng hủy để hoàn hàng. |
 | `BR-08` | Yêu cầu đổi/trả chỉ được gửi trong 7 ngày sau `delivered_at`; yêu cầu có thể chọn từng `order_item`, kèm ảnh; đổi hàng có thể nêu `exchange_variant_id`. |
 | `BR-09` | Với hoàn tiền COD, thông tin ngân hàng cần thiết được gắn với yêu cầu trả hàng và chỉ Admin/nhân viên có quyền xử lý được xem; ghi nhận số tiền và kết quả hoàn. |
 | `BR-10` | Một dòng hàng đủ điều kiện chỉ được đánh giá một lần bởi chủ đơn; backend kiểm tra quan hệ người dùng–đơn–dòng hàng. |
@@ -24,17 +24,20 @@ sequenceDiagram
     participant UI as Storefront
     participant API as Backend API
     participant DB as MySQL
-    C->>UI: Xác nhận giỏ, địa chỉ, coupon
-    UI->>API: Gửi cart items + address id + coupon code
+    C->>UI: Xem lại giỏ và chọn địa chỉ
+    UI->>API: Preview với address id trên cart đã xác thực
     API->>DB: BEGIN
-    API->>DB: Đọc cart, khóa product_variants (FOR UPDATE)
+    API->>DB: Khóa cart, đọc dòng hàng / biến thể theo thứ tự variant
     DB-->>API: Biến thể, giá hiện tại, tồn kho
-    API->>DB: Khóa coupon (nếu có), kiểm tra điều kiện/usage
-    DB-->>API: Coupon hợp lệ và lượt dùng
-    API->>API: Tính subtotal, discount, shipping, total
+    API->>API: Tính subtotal, discount = 0, shipping từ store_settings, total và quote_token
+    API-->>UI: Báo giá và quote_token
+    C->>UI: Xác nhận lại báo giá
+    UI->>API: Tạo đơn với address id + quote_token
+    API->>DB: BEGIN; khóa cart và biến thể, tính lại quote
+    API->>API: So sánh quote_token; mismatch trả 409 CHECKOUT_CHANGED
     API->>DB: Tạo orders + order_items snapshot
     API->>DB: Trừ product_variants.stock_quantity
-    API->>DB: Tăng coupons.used_count (nếu áp dụng)
+    API->>DB: Ghi lịch sử pending và xóa cart items trong cùng transaction
     API->>DB: COMMIT
     API-->>UI: Mã đơn + trạng thái ban đầu + tổng COD
     UI-->>C: Hiển thị xác nhận đặt hàng
@@ -49,8 +52,8 @@ stateDiagram-v2
     pending --> preparing: Staff/Admin xác nhận
     preparing --> shipping: Bàn giao vận chuyển
     shipping --> delivered: Giao thành công
-    pending --> cancel_requested: Customer yêu cầu hủy
-    preparing --> cancel_requested: Customer yêu cầu hủy nếu policy cho phép
+    pending --> cancel_requested: Customer yêu cầu hủy (Slice 3)
+    preparing --> cancel_requested: Customer yêu cầu theo policy (ngoài Slice 3)
     cancel_requested --> cancelled: Staff/Admin chấp thuận / hủy
     cancel_requested --> pending: Staff/Admin từ chối yêu cầu (đơn đang pending)
     cancel_requested --> preparing: Staff/Admin từ chối yêu cầu (đơn đang preparing)

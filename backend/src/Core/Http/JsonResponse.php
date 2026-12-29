@@ -41,12 +41,18 @@ final readonly class JsonResponse
         ]);
     }
 
-    public static function error(int $status, string $code, string $message, array $headers = []): self
+    public static function error(
+        int $status,
+        string $code,
+        string $message,
+        array $headers = [],
+        array $details = [],
+    ): self
     {
         return new self($status, [
             'success' => false,
             'data' => null,
-            'error' => ['code' => $code, 'message' => $message, 'details' => new stdClass()],
+            'error' => ['code' => $code, 'message' => $message, 'details' => $details === [] ? new stdClass() : $details],
             'meta' => new stdClass(),
         ], $headers);
     }
