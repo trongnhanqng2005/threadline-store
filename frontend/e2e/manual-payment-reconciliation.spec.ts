@@ -87,7 +87,7 @@ test("staff resolves an unresolved PayOS case with evidence and the queue remove
   await expect(page.getByText(`PAYOS-E2E-${fixture.orderId}`, { exact: true })).toBeVisible();
   await expect(page.getByText("Đã kiểm tra PayOS Dashboard: không có khoản thu hoặc liên kết còn hiệu lực.", { exact: true })).toBeVisible();
   await expect(page.getByText("Nhân viên xử lý", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Đã hủy · PayOS · Chưa thanh toán/)).toBeVisible();
+  await expect(page.getByText("Đã hủy · PAYOS · Chưa thanh toán", { exact: true })).toBeVisible();
 
   await page.goto("/admin/payments/reconciliation");
   await expect(page.getByRole("row").filter({ hasText: `Đơn #${fixture.orderId}` })).toHaveCount(0);
