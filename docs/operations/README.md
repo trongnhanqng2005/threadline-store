@@ -48,16 +48,49 @@ Chỉ chép `backend/.env.example` thành `backend/.env` khi chưa có `.env` lo
 
 ## Cài dependency trên Windows
 
-Dùng terminal Laragon hoặc PowerShell có PHP 8.3+, Composer 2, MySQL 8 client và Node.js 20.19+ hoặc 22.12+. PHP cần bật `pdo_mysql`, `curl` và các extension do Composer yêu cầu. Từ gốc dự án:
+Dùng terminal Laragon hoặc PowerShell có PHP 8.3+, Composer 2, MySQL 8 client và Node.js 20.19+ hoặc 22.12+. PHP cần bật `pdo_mysql`, `curl` và các extension do Composer yêu cầu. Từ gốc dự án, có thể dot-source `.codex/project-env.ps1` nếu file local đó tồn tại để đặt cache trong `.artifacts/`; bước này tùy chọn và không cần cho clone sạch. Cài dependency:
 
 ```powershell
-. ./.codex/project-env.ps1
-$env:COMPOSER_HOME = Join-Path (Resolve-Path .artifacts).Path 'composer-home'
-$env:COMPOSER_CACHE_DIR = Join-Path (Resolve-Path .artifacts).Path 'composer-cache'
+New-Item -ItemType Directory -Path .artifacts -Force | Out-Null
+$artifactRoot = (Resolve-Path .artifacts).Path
+$env:COMPOSER_HOME = Join-Path $artifactRoot 'composer-home'
+$env:COMPOSER_CACHE_DIR = Join-Path $artifactRoot 'composer-cache'
+$env:npm_config_cache = Join-Path $artifactRoot 'npm-cache'
+$env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $artifactRoot 'playwright-browsers'
 composer --working-dir=backend install
 npm --prefix frontend ci
 npm --prefix frontend exec -- playwright install chromium
 ```
+
+### Entry point kiểm tra local
+
+Từ PowerShell tại project root, chạy [`scripts/verify.ps1`](../../scripts/verify.ps1) để thực hiện PHP lint, PHPUnit Unit, PHPUnit Integration, frontend build và Playwright Chromium E2E theo thứ tự. Cần cài sẵn dependency bằng các bước trên. Script dùng Composer/npm/temp artifacts dưới `.artifacts/verify/` và Chromium dưới `.artifacts/playwright-browsers`, không cần `.codex/project-env.ps1`. Target test bắt buộc là `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_DATABASE=threadline_store_test`. Test app dùng credential DML trong `backend/.env.test.local`, được `TestDatabaseGuard` nạp trong process PHP; không dùng root hoặc credential từ `backend/.env` cho test.
+
+Wrapper chạy Playwright với hai Chromium workers để giữ tải local ổn định; timeout, retries và assertions của suite không đổi.
+
+Trước mọi thao tác trên DB, script dùng `TestDatabaseGuard` để mở PDO và xác nhận `SELECT DATABASE()` đúng database test. Nó từ chối DB/API environment xung đột, chạy trùng `verify.ps1`, PHPUnit/Playwright/guarded API process khác, và dừng nếu một trong hai cổng `18082`/`18083` đã có listener; script chỉ dùng và dọn các API process do chính nó khởi chạy. Sau khi khởi chạy, nó đòi readiness JSON chính xác trên cả hai cổng. Vite E2E chạy mode `e2e`, proxy cố định tới API test `18082`.
+
+Mặc định script không reset schema hay seed lại dữ liệu: nó chỉ tiếp tục nếu PDO guard thấy đủ schema, sản phẩm demo `ao-thun-relax`, variant `TEE-INK-S`, ảnh và hai account demo. Dùng `-ResetDb` để tạo lại test data sạch khi cần run tái lập; không chạy default suite trên database đã bị test run ngắt quãng làm bẩn. Reset cần một account riêng có quyền DDL trên `threadline_store_test`; không cấp quyền DDL cho test app account. Chỉ đặt hai biến riêng trong PowerShell cho lần reset, bằng secure input, rồi xóa chúng sau khi lệnh kết thúc:
+
+```powershell
+$env:THREADLINE_RESET_DB_USERNAME = Read-Host 'MySQL account with DDL rights only on threadline_store_test'
+$resetPassword = Read-Host 'Password for the test-only reset account' -AsSecureString
+$resetPasswordText = [System.Net.NetworkCredential]::new('', $resetPassword).Password
+if ($resetPasswordText.Length -gt 0) {
+    $env:THREADLINE_RESET_DB_PASSWORD = $resetPasswordText
+} else {
+    Remove-Item Env:THREADLINE_RESET_DB_PASSWORD -ErrorAction SilentlyContinue
+}
+$resetPasswordText = $null
+try {
+    ./scripts/verify.ps1 -ResetDb
+} finally {
+    Remove-Item Env:THREADLINE_RESET_DB_USERNAME, Env:THREADLINE_RESET_DB_PASSWORD -ErrorAction SilentlyContinue
+    $resetPassword.Dispose()
+}
+```
+
+An unset or empty `THREADLINE_RESET_DB_PASSWORD` means the reset account is passwordless; the script clears any inherited `MYSQL_PWD` before its check. Reset verifies `SELECT DATABASE()` equals exactly `threadline_store_test` through the reset account before any `DROP TABLE`. It checks the three migration files exist before dropping tables, then applies `001`, seed `002`, and `003` in order. The explicit MySQL CLI uses `--default-character-set=utf8mb4` so Vietnamese fixture text is decoded consistently on Windows. Its other safeguards are `--no-defaults`, `--no-login-paths`, TCP, and explicit host/port/database; when present, the password travels only in the process environment, never in command arguments. `MYSQL_PWD` is restored immediately after reset whether it succeeds or fails. The guarded PDO schema/fixture preflight uses PHP single-quoted SQL strings with escaped apostrophes for Windows PowerShell 5.1 native argument handling. Never use `-ResetDb` on `threadline_store`.
 
 ## Chạy và smoke API trên database dev
 
@@ -218,4 +251,4 @@ Thay alias bằng đúng đường dẫn tuyệt đối mà `UPLOAD_STORAGE_PATH
 3. Chạy `sudo nginx -T` và kiểm tra effective `server {}`: upload-specific regex đứng trước generic PHP deny, `/uploads/` là plain prefix, static location chỉ có alias/`try_files ... =404` và không có `fastcgi_pass`, `proxy_pass`, named fallback hay fallback tới `index.php`. Xác nhận `/api/` gọi đúng named location tới `backend/public/index.php`.
 4. Sau khi cấu hình hợp lệ và review đúng release path, reload theo quy trình deploy; kiểm tra một ảnh hợp lệ đã upload trả đúng MIME cùng `X-Content-Type-Options: nosniff`, và đường dẫn file không tồn tại trả `404`.
 
-Repository không có Nginx deployment config để kiểm thử tại đây; các bước trên là yêu cầu validation khi có cấu hình release thực tế. Không báo `nginx -t` pass cho tới khi chạy lệnh trên cấu hình đích. Trước production rollout, cần chốt và triển khai kiểm soát chống thử credential tự động cho đăng nhập/đăng ký; API hiện chưa có rate limiting hoặc auth `429`. PHP development server chỉ dùng local. Tham chiếu [ràng buộc kỹ thuật](../../CONSTRAINTS.md) và [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.
+Repository không có Nginx deployment config để kiểm thử tại đây; các bước trên là yêu cầu validation khi có cấu hình release thực tế. Không báo `nginx -t` pass cho tới khi chạy lệnh trên cấu hình đích. Trước production rollout, cần chốt và triển khai kiểm soát chống thử credential tự động cho đăng nhập/đăng ký; API hiện chưa có rate limiting hoặc auth `429`. PHP development server chỉ dùng local. Tham chiếu [topology](../architecture/01-system-topology.md) khi thiết lập Ubuntu.

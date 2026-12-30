@@ -18,6 +18,13 @@ playwright-report/
 
 # Project-local caches and generated artifacts
 /.artifacts/
+/AGENTS.md
+/CONSTRAINTS.md
+/.agents/
+/.codex/
+/design-system/
+/spec/
+/tasks/
 __pycache__/
 
 # Windows and Laragon artifacts
