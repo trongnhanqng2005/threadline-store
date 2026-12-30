@@ -828,7 +828,7 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   const currentOrderStatus = orderStatusLabels[order.order_status] ?? "Đang cập nhật";
   const currentPaymentStatus = paymentStatusLabels[order.payment_status] ?? "Đang cập nhật";
   return <AdminShell current="orders"><a className="inline-flex min-h-11 items-center underline" href={`/admin/orders${window.location.search}`}>← Danh sách đơn hàng</a>
-    <h1 ref={heading} tabIndex={-1} className="mt-4 font-display text-4xl">{order.order_code}</h1>
+    <h1 ref={heading} tabIndex={-1} className="mt-4 min-w-0 break-all font-display text-4xl">{order.order_code}</h1>
     <p className="mt-2">{currentOrderStatus} · {order.payment_method.toUpperCase()} · {currentPaymentStatus}</p>
     {error && <p role="alert" className="mt-4">{error}</p>}
     {success && <p role="status" className="mt-4">{success}</p>}
@@ -849,10 +849,10 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
       {reconciliation?.status === "closed_unpaid" ? <button type="button" disabled={pending} className={`${buttonClass} mt-4 w-fit`} onClick={() => void checkClosedReconciliation()}>{pending ? "Đang kiểm tra với PayOS…" : "Kiểm tra lại với PayOS"}</button> : null}
       {reconciliation?.status === "open" && !paymentIsPaid && activePayosLink ? <p role="status" className="mt-4 border border-border px-4 py-3 text-sm">Liên kết PayOS vẫn đang hoạt động. Chưa thể đóng mục đối soát khi khoản thanh toán còn hiệu lực.</p> : null}
       {reconciliation?.status === "open" && !paymentIsPaid && !activePayosLink ? <form className="mt-5 grid max-w-2xl gap-4" onSubmit={event => void submitReconciliation(event)}>
-        <LabelField label="Nguồn bằng chứng"><select className={inputClass} value={evidenceSource} onChange={event => setEvidenceSource(event.target.value as EvidenceSource)}><option value="payos_dashboard">PayOS Dashboard</option><option value="payos_support">Hỗ trợ PayOS</option></select></LabelField>
+        <LabelField label="Nguồn bằng chứng"><select id="admin-reconciliation-evidence-source" name="evidence_source" className={inputClass} value={evidenceSource} onChange={event => setEvidenceSource(event.target.value as EvidenceSource)}><option value="payos_dashboard">PayOS Dashboard</option><option value="payos_support">Hỗ trợ PayOS</option></select></LabelField>
         <LabelField label="Mã tham chiếu thanh toán"><input className={inputClass} name="payment_reference" autoComplete="off" required value={paymentReference} onChange={event => setPaymentReference(event.target.value)} /></LabelField>
         <LabelField label="Ghi chú xác nhận (được lưu trong nhật ký đối soát)"><textarea className={`${inputClass} min-h-28 py-2`} name="note" required value={reconciliationNote} onChange={event => setReconciliationNote(event.target.value)} /></LabelField>
-        <label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" className="mt-1 size-5 accent-[var(--color-ink-900)] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2" checked={attested} onChange={event => setAttested(event.target.checked)} /><span>Tôi xác nhận nguồn, mã tham chiếu và ghi chú phản ánh bằng chứng tôi đã kiểm tra. Tôi hiểu thao tác này không tự đánh dấu đơn PayOS đã thanh toán.</span></label>
+        <label className="flex min-h-11 items-start gap-3 text-sm"><input id="admin-reconciliation-attestation" name="evidence_attestation" type="checkbox" className="mt-1 size-5 accent-[var(--color-ink-900)] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2" checked={attested} onChange={event => setAttested(event.target.checked)} /><span>Tôi xác nhận nguồn, mã tham chiếu và ghi chú phản ánh bằng chứng tôi đã kiểm tra. Tôi hiểu thao tác này không tự đánh dấu đơn PayOS đã thanh toán.</span></label>
         <button type="submit" disabled={pending} className={`${primaryClass} w-fit`}>{pending ? "Đang xác minh và gửi…" : "Gửi bằng chứng đối soát"}</button>
       </form> : null}
     </section>}
