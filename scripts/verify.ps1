@@ -93,7 +93,7 @@ echo json_encode(['database' => $pdo->query('SELECT DATABASE()')->fetchColumn(),
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect schema and demo fixtures through the guarded PDO connection.' }
     try { $schema = (($output -join "`n") | ConvertFrom-Json) } catch { throw 'TestDatabaseGuard returned invalid schema inspection data.' }
     if ($schema.database -cne $expectedDatabase) { throw 'Schema preflight connected to an unexpected database.' }
-    $requiredTables = @('roles', 'users', 'password_resets', 'user_addresses', 'categories', 'products', 'colors', 'sizes', 'product_variants', 'product_images', 'carts', 'cart_items', 'coupons', 'orders', 'order_items', 'order_status_histories', 'return_requests', 'return_request_items', 'return_request_images', 'reviews', 'store_settings', 'cart_sync_receipts', 'payments', 'payment_webhook_events')
+    $requiredTables = @('roles', 'users', 'password_resets', 'user_addresses', 'categories', 'products', 'colors', 'sizes', 'product_variants', 'product_images', 'carts', 'cart_items', 'coupons', 'orders', 'order_items', 'order_status_histories', 'return_requests', 'return_request_items', 'return_request_images', 'reviews', 'store_settings', 'cart_sync_receipts', 'payments', 'payment_webhook_events', 'payment_reconciliation_queue')
     $missing = @($requiredTables | Where-Object { $_ -notin $schema.tables })
     if ($missing.Count -gt 0) { throw "Test schema is incomplete (missing: $($missing -join ', '))." }
     if ($schema.demo_product -lt 1 -or $schema.products -lt 10 -or $schema.seed_variant -lt 1 -or $schema.images -lt 1 -or $schema.demo_users -lt 2) {
@@ -175,7 +175,7 @@ try {
             }
 
             Write-Host '==> Reset test database schema and fixtures'
-            & $mysql.Source @mysqlArgs '-e' 'SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS payment_webhook_events, payments, return_request_images, return_request_items, return_requests, reviews, order_status_histories, order_items, orders, cart_sync_receipts, cart_items, carts, product_images, product_variants, sizes, colors, products, categories, coupons, store_settings, user_addresses, password_resets, users, roles; SET FOREIGN_KEY_CHECKS=1;'
+            & $mysql.Source @mysqlArgs '-e' 'SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS payment_reconciliation_queue, payment_webhook_events, payments, return_request_images, return_request_items, return_requests, reviews, order_status_histories, order_items, orders, cart_sync_receipts, cart_items, carts, product_images, product_variants, sizes, colors, products, categories, coupons, store_settings, user_addresses, password_resets, users, roles; SET FOREIGN_KEY_CHECKS=1;'
             if ($LASTEXITCODE -ne 0) { throw 'Could not reset tables in the verified test database.' }
             foreach ($migration in @('001_init_schema.sql', '002_seed_demo_data.sql', '003_cart_sync_receipts.sql', '004_payos_payments.sql')) {
                 Write-Host "==> Apply $migration"

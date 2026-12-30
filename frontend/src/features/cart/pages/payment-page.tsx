@@ -136,6 +136,9 @@ function PaymentPageContent({ orderId }: { orderId: string }) {
             {actionError ? <p role="alert" className="mt-5 border border-destructive px-4 py-3 text-sm">{actionError}</p> : null}
             {actionNotice ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">{actionNotice}</p> : null}
             {lateSuccess ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">PayOS đã xác nhận nhận tiền sau khi đơn bị hủy. Đơn vẫn giữ trạng thái đã hủy và chưa được mở lại; nhân viên sẽ đối soát giao dịch thủ công. Thanh toán chưa được ghi nhận vào trạng thái đơn.</p> : null}
+            {payment.reconciliation?.status === "open" ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">Khoản thanh toán đang chờ nhân viên đối soát. Trang này sẽ hiển thị trạng thái do máy chủ xác nhận; thông tin quay lại từ PayOS không tự xác nhận thanh toán.</p> : null}
+            {payment.reconciliation?.status === "closed_unpaid" && payment.payment_status !== "paid" ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">Đối soát đã hoàn tất và máy chủ chưa ghi nhận khoản thanh toán này là đã thanh toán.</p> : null}
+            {payment.reconciliation?.status === "late_paid" ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">PayOS báo đã nhận tiền sau khi mục đối soát được đóng. Đơn hàng chưa được mở lại; nhân viên sẽ theo dõi giao dịch. Trạng thái đơn và thanh toán vẫn do máy chủ quản lý.</p> : null}
 
             {attempt ? (
               <section className="mt-7 grid min-w-0 gap-8 md:grid-cols-[minmax(0,1fr)_15rem] md:items-start">

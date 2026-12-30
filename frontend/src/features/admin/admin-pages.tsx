@@ -24,6 +24,13 @@ type OrderDetail = Order & {
   items: Array<{ id: string; product_name: string; variant_sku: string; color_name: string; size_name: string; unit_price: string; quantity: number }>;
   status_history: Array<{ id: string; from_status: string | null; to_status: string; changed_by_user_id?: string; note: string | null; created_at: string }>;
 };
+type AdminOrderPayment = Omit<OrderPayment, "reconciliation"> & { reconciliation: null | {
+  status: string; queued_at: string; resolved_at: string | null; late_paid_at: string | null; evidence_source: "payos_dashboard" | "payos_support" | null;
+  evidence_reference: string | null; staff_note: string | null; resolved_by_user_id: string | null; provider_lookup_result: string | null;
+} };
+type ReconciliationItem = { order_id: string; payment_reference: string; queued_at: string; status: "open" | "late_paid" };
+type ReconciliationQueue = { items: ReconciliationItem[]; page: number; limit: number; total: number };
+type EvidenceSource = "payos_dashboard" | "payos_support";
 
 const inputClass = "min-h-11 w-full border border-input-border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 const buttonClass = "inline-flex min-h-11 items-center justify-center border border-input-border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60";
@@ -79,6 +86,10 @@ function fieldErrors(error: unknown): Record<string, string> {
   ]));
 }
 
+function utf8ByteLength(value: string) {
+  return new TextEncoder().encode(value).length;
+}
+
 function AdminShell({ children, current }: { children: ReactNode; current: string }) {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
@@ -96,7 +107,7 @@ function AdminShell({ children, current }: { children: ReactNode; current: strin
   if (!user || !["staff", "admin"].includes(user.role_code)) {
     return <main className="mx-auto max-w-3xl px-5 py-20"><h1 className="font-display text-3xl">Không có quyền truy cập</h1><p className="mt-3">Khu vực này chỉ dành cho nhân viên và quản trị viên.</p><a className="mt-6 inline-flex min-h-11 items-center underline" href="/">Về cửa hàng</a></main>;
   }
-  const links = [["products", "/admin/products", "Sản phẩm"], ["categories", "/admin/categories", "Danh mục"], ["orders", "/admin/orders", "Đơn hàng"]];
+  const links = [["products", "/admin/products", "Sản phẩm"], ["categories", "/admin/categories", "Danh mục"], ["orders", "/admin/orders", "Đơn hàng"], ["reconciliation", "/admin/payments/reconciliation", "Đối soát thanh toán"]];
   return <div className="min-h-screen bg-muted text-foreground md:flex">
     <div className="flex min-h-16 items-center justify-between border-b border-border bg-background px-5 md:hidden">
       <a className="inline-flex min-h-11 items-center font-sans text-xl font-semibold tracking-tight" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
@@ -663,14 +674,52 @@ export function AdminOrdersPage() {
    </AdminShell>;
 }
 
+export function AdminReconciliationPage() {
+  const query = useLocationQuery();
+  const page = Math.max(1, Number(query.get("page") ?? 1) || 1);
+  const [queue, setQueue] = useState<ReconciliationQueue | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    setBusy(true); setError("");
+    try {
+      setQueue(await requestApi<ReconciliationQueue>(`/admin/payments/reconciliation?page=${page}&limit=20`));
+    } catch (cause) {
+      setQueue(null);
+      if (cause instanceof ApiError && cause.status === 404) setError("Hàng đợi đối soát không còn khả dụng. Hãy tải lại hoặc quay lại sau.");
+      else setError(explain(cause));
+    } finally { setBusy(false); }
+  }, [page]);
+  useEffect(() => { void load(); }, [load]);
+  const meta = queue ? { page: queue.page, limit: queue.limit, total: queue.total, total_pages: Math.ceil(queue.total / queue.limit) } : { page, limit: 20, total: 0, total_pages: 0 };
+  const returnQuery = `?${query.toString() || `page=${page}`}`;
+  return <AdminShell current="reconciliation"><a className="inline-flex min-h-11 items-center underline" href={`/admin/orders${returnQuery}`}>← Đơn hàng</a>
+    <header className="mt-3"><p className="text-sm text-muted-foreground">Quản trị / Thanh toán</p><h1 className="mt-2 font-display text-4xl">Đối soát thanh toán</h1><p className="mt-3 max-w-3xl text-sm">Hàng đợi gồm các khoản cần nhân viên kiểm tra. Gửi bằng chứng giúp hệ thống đối soát; thao tác này không tự xác nhận đã thanh toán.</p></header>
+    {error ? <p role="alert" className="mt-5 border-y border-border py-4">{error} <button type="button" className="ml-2 min-h-11 underline" onClick={() => void load()}>Thử lại</button></p> : null}
+    <div className="mt-5 min-h-56" aria-busy={busy}>
+      {busy ? <p role="status" className="py-12">Đang tải hàng đợi đối soát…</p> : queue?.items.length ? <>
+        <div className="hidden lg:block"><table className="w-full border-y border-border text-left text-sm"><caption className="sr-only">Các khoản thanh toán cần đối soát</caption><thead className="border-b border-border text-muted-foreground"><tr><th scope="col" className="py-3 pr-3 font-medium">Đơn hàng</th><th scope="col" className="px-3 py-3 font-medium">Mã tham chiếu thanh toán</th><th scope="col" className="px-3 py-3 font-medium">Trạng thái đối soát</th><th scope="col" className="px-3 py-3 font-medium">Đưa vào hàng đợi</th><th scope="col" className="py-3 pl-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{queue.items.map(item => <tr key={`${item.order_id}:${item.payment_reference}`}><th scope="row" className="py-4 pr-3 font-medium"><a className="underline" href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Đơn #{item.order_id}</a></th><td className="break-all px-3 py-4 tabular-nums">{item.payment_reference}</td><td className="px-3 py-4"><StatusBadge>{item.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : "Chờ đối soát"}</StatusBadge></td><td className="px-3 py-4"><time dateTime={item.queued_at}>{new Date(item.queued_at).toLocaleString("vi-VN")}</time></td><td className="py-4 pl-3"><a className={buttonClass} href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Mở hồ sơ</a></td></tr>)}</tbody></table></div>
+        <div className="divide-y divide-border lg:hidden">{queue.items.map(item => <article key={`${item.order_id}:${item.payment_reference}`} className="grid gap-2 py-5"><a className="font-medium underline" href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Đơn #{item.order_id}</a><p className="break-all text-sm"><span className="text-muted-foreground">Mã tham chiếu:</span> {item.payment_reference}</p><p className="text-sm"><StatusBadge>{item.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : "Chờ đối soát"}</StatusBadge></p><p className="text-sm text-muted-foreground"><time dateTime={item.queued_at}>{new Date(item.queued_at).toLocaleString("vi-VN")}</time></p><a className={`${buttonClass} w-fit`} href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Mở hồ sơ</a></article>)}</div>
+      </> : queue ? <p className="py-12">Không có khoản thanh toán nào đang chờ nhân viên đối soát.</p> : null}
+    </div>
+    {queue ? <Pagination meta={meta} change={nextPage => { const next = new URLSearchParams(query); next.set("page", String(nextPage)); setUrl("/admin/payments/reconciliation", next); }} /> : null}
+  </AdminShell>;
+}
+
 export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<OrderDetail | null>(null);
-  const [payments, setPayments] = useState<OrderPayment | null>(null);
+  const [payments, setPayments] = useState<AdminOrderPayment | null>(null);
   const [paymentError, setPaymentError] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
   const [success, setSuccess] = useState("");
+  const [evidenceSource, setEvidenceSource] = useState<EvidenceSource>("payos_dashboard");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [reconciliationNote, setReconciliationNote] = useState("");
+  const [attested, setAttested] = useState(false);
+  const [reconciliationError, setReconciliationError] = useState("");
+  const [reconciliationSuccess, setReconciliationSuccess] = useState("");
   const [pending, setPending] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const load = useCallback(async () => {
@@ -681,7 +730,7 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   useEffect(() => { void load(); }, [load]);
   const loadPayments = useCallback(async () => {
     try {
-      setPayments(await requestApi<OrderPayment>(`/admin/orders/${encodeURIComponent(orderId)}/payments`));
+      setPayments(await requestApi<AdminOrderPayment>(`/admin/orders/${encodeURIComponent(orderId)}/payments`));
       setPaymentError("");
     } catch (cause) {
       setPaymentError(explain(cause));
@@ -690,6 +739,71 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   useEffect(() => {
     if (order?.payment_method === "payos") void loadPayments();
   }, [loadPayments, order?.payment_method]);
+  async function submitReconciliation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setReconciliationError(""); setReconciliationSuccess("");
+    const cleanReference = paymentReference.trim();
+    const cleanNote = reconciliationNote.trim();
+    if (!cleanReference || utf8ByteLength(cleanReference) > 191) {
+      setReconciliationError("Mã tham chiếu phải có từ 1 đến 191 byte UTF-8."); return;
+    }
+    if (!cleanNote || utf8ByteLength(cleanNote) > 500) {
+      setReconciliationError("Ghi chú xác nhận phải có từ 1 đến 500 byte UTF-8."); return;
+    }
+    if (!attested) {
+      setReconciliationError("Xác nhận rằng bằng chứng đã được kiểm tra trước khi gửi."); return;
+    }
+    if (!window.confirm(`Gửi bằng chứng từ ${evidenceSource === "payos_dashboard" ? "PayOS Dashboard" : "bộ phận hỗ trợ PayOS"}?\n\nMã tham chiếu: ${cleanReference}\n\nGhi chú: ${cleanNote}\n\nThao tác chỉ ghi nhận bằng chứng. PayOS payment status do máy chủ xác minh mới là căn cứ thanh toán.`)) return;
+    setPending(true);
+    try {
+      const result = await requestApi<AdminOrderPayment>(`/admin/orders/${encodeURIComponent(orderId)}/payments/reconciliation/resolve`, {
+        method: "POST",
+        body: { evidence_source: evidenceSource, payment_reference: cleanReference, note: cleanNote },
+      });
+      setPayments(result);
+      await load();
+      setReconciliationSuccess(`Đã cập nhật kết quả đối soát từ máy chủ. Trạng thái thanh toán hiện tại: ${paymentStatusLabels[result.payment_status] ?? result.payment_status}. Bằng chứng nhân viên không tự xác nhận PayOS đã thanh toán.`);
+      requestAnimationFrame(() => heading.current?.focus());
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) {
+        setReconciliationError("Không tìm thấy đơn hàng hoặc mục đối soát đang mở. Bằng chứng chưa được xác nhận; hãy tải lại hồ sơ hoặc hàng đợi.");
+      } else if (cause instanceof ApiError && cause.status === 409) {
+        await loadPayments();
+        await load();
+        if (cause.code === "PAYMENT_ALREADY_PAID") setReconciliationError("Máy chủ xác nhận khoản thanh toán đã paid. Đã tải lại trạng thái; không gửi thêm bằng chứng.");
+        else if (cause.code === "PAYMENT_PROVIDER_ACTIVE") setReconciliationError("Liên kết PayOS vẫn đang hoạt động. Chưa thể đóng đối soát; hãy chờ hoặc kiểm tra lại trạng thái.");
+        else if (cause.code === "PAYMENT_PROVIDER_AMBIGUOUS") setReconciliationError("PayOS chưa trả trạng thái đủ rõ để đóng đối soát. Bằng chứng vẫn được giữ trong biểu mẫu; hãy kiểm tra lại sau.");
+        else if (cause.code === "PAYMENT_RECONCILIATION_ALREADY_RESOLVED") setReconciliationError("Mục đối soát đã được xử lý. Đã tải lại trạng thái mới nhất.");
+        else setReconciliationError("Mục đối soát không còn đủ điều kiện. Đã tải lại trạng thái mới nhất.");
+      } else if (cause instanceof ApiError && cause.status === 503) {
+        setReconciliationError("Chưa thể xác minh trạng thái với PayOS. Bằng chứng chưa được xác nhận; hãy giữ thông tin và thử lại sau.");
+      } else if (cause instanceof ApiError && cause.status === 422) {
+        setReconciliationError(fieldErrors(cause).payment_reference ?? fieldErrors(cause).note ?? "Thông tin đối soát chưa hợp lệ. Hãy kiểm tra các trường và gửi lại.");
+      } else {
+        setReconciliationError(explain(cause));
+      }
+    } finally { setPending(false); }
+  }
+  async function checkClosedReconciliation() {
+    if (pending) return;
+    setPending(true); setReconciliationError(""); setReconciliationSuccess("");
+    try {
+      const result = await requestApi<AdminOrderPayment>(`/admin/orders/${encodeURIComponent(orderId)}/payments/reconciliation/check`, { method: "POST" });
+      setPayments(result);
+      await load();
+      const status = result.reconciliation?.status;
+      if (status === "late_paid") setReconciliationSuccess("PayOS đã xác nhận khoản nhận muộn. Case đã chuyển về hàng đợi để nhân viên theo dõi; đơn vẫn giữ nguyên trạng thái.");
+      else if (result.payment_status === "paid" || status === "settled") setReconciliationSuccess("Máy chủ hiện xác nhận PayOS đã thanh toán. Đơn không tự mở lại; hãy xem trạng thái đơn trước khi tiếp tục.");
+      else setReconciliationSuccess(`PayOS chưa xác nhận đã thanh toán. Trạng thái đối soát hiện tại: ${status ?? "đang được cập nhật"}.`);
+      requestAnimationFrame(() => heading.current?.focus());
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 503) setReconciliationError("PayOS hiện chưa thể kiểm tra. Trạng thái và bằng chứng đã lưu không thay đổi; hãy thử lại sau.");
+      else if (cause instanceof ApiError && cause.status === 404) setReconciliationError("Không tìm thấy đơn hàng để kiểm tra lại. Bằng chứng và trạng thái đã lưu không bị thay đổi.");
+      else if (cause instanceof ApiError && cause.status === 409 && cause.code === "PAYMENT_PROVIDER_AMBIGUOUS") setReconciliationError("PayOS chưa trả kết quả đủ rõ. Trạng thái đối soát và bằng chứng đã lưu được giữ nguyên; hãy thử lại sau.");
+      else setReconciliationError(explain(cause));
+    } finally { setPending(false); }
+  }
   async function mutate(path: string, body: object, success: string) {
     setPending(true); setError(""); setSuccess(""); setNoteError("");
     try { await requestApi(path, { method: "PATCH", body }); setNote(""); await load(); setSuccess(success); requestAnimationFrame(() => heading.current?.focus()); }
@@ -708,6 +822,9 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   const next: Record<string, [string, string]> = { pending: ["preparing", "Xác nhận chuẩn bị"], preparing: ["shipping", "Bàn giao vận chuyển"], shipping: ["delivered", "Xác nhận đã giao"] };
   const delivery = next[order.order_status];
   const paymentBlocksFulfillment = order.payment_method === "payos" && order.payment_status !== "paid";
+  const activePayosLink = Boolean(payments?.attempts.some(attempt => attempt.status === "pending" && attempt.checkout_url));
+  const paymentIsPaid = order.payment_status === "paid" || payments?.payment_status === "paid";
+  const reconciliation = payments?.reconciliation ?? null;
   const currentOrderStatus = orderStatusLabels[order.order_status] ?? "Đang cập nhật";
   const currentPaymentStatus = paymentStatusLabels[order.payment_status] ?? "Đang cập nhật";
   return <AdminShell current="orders"><a className="inline-flex min-h-11 items-center underline" href={`/admin/orders${window.location.search}`}>← Danh sách đơn hàng</a>
@@ -721,6 +838,24 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
       <dl className="mt-4 grid max-w-md grid-cols-2 gap-x-6 gap-y-2"><dt>Tạm tính</dt><dd className="tabular-nums">{formatVnd(Number(order.subtotal_amount))}</dd><dt>Giảm giá</dt><dd className="tabular-nums">{formatVnd(Number(order.discount_amount))}</dd><dt>Phí giao hàng</dt><dd className="tabular-nums">{formatVnd(Number(order.shipping_fee))}</dd><dt className="font-semibold">Tổng cộng</dt><dd className="font-semibold tabular-nums">{formatVnd(Number(order.total_amount))}</dd></dl></section>
     <section className="mt-8"><h2 className="font-display text-2xl">Lịch sử trạng thái</h2>{order.status_history.map(event => <article className="border-b border-border py-3" key={event.id}><p>{event.from_status ? orderStatusLabels[event.from_status] ?? "Đang cập nhật" : "—"} → {orderStatusLabels[event.to_status] ?? "Đang cập nhật"}</p>{event.note && <p className="mt-1">{event.note}</p>}<p className="text-sm text-muted-foreground">{new Date(event.created_at).toLocaleString("vi-VN")}</p></article>)}</section>
     {order.payment_method === "payos" && <section className="mt-8"><h2 className="font-display text-2xl">Lịch sử thanh toán PayOS</h2>{paymentError ? <p role="alert" className="mt-3">{paymentError} <button type="button" className="min-h-11 underline" onClick={() => void loadPayments()}>Thử lại</button></p> : null}{!paymentError && !payments ? <p role="status" className="mt-3 text-sm text-muted-foreground">Đang tải lịch sử thanh toán…</p> : null}{payments?.events.some(event => event.event_status === "late_success") ? <p role="status" className="mt-3 border-y border-border py-3 text-sm">PayOS đã xác nhận nhận tiền sau khi đơn bị hủy. Đơn vẫn giữ trạng thái đã hủy; cần nhân viên đối soát thủ công. Không mở lại đơn hoặc tự hoàn tiền.</p> : null}{payments?.attempts.length ? <ol className="mt-3 divide-y divide-border border-y border-border">{payments.attempts.map(attempt => <li key={String(attempt.id)} className="grid min-w-0 gap-1 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto]"><div><p className="break-all font-medium">{attempt.reference} · {attempt.status}</p><p className="mt-1 tabular-nums">{formatVnd(Number(attempt.amount))}</p></div><time className="text-muted-foreground" dateTime={attempt.created_at}>{new Date(attempt.created_at).toLocaleString("vi-VN")}</time></li>)}</ol> : null}{payments?.events.length ? <ul className="mt-3 space-y-2 text-sm">{payments.events.map(event => <li key={String(event.id)} className="break-words">{paymentEventLabels[event.event_status] ?? event.event_type ?? event.event_status}{event.source ? ` · ${event.source === "provider_reconciliation" ? "Đối soát nhà cung cấp" : event.source === "webhook" ? "Webhook" : event.source}` : ""}{event.provider_transaction_id ? ` · Mã giao dịch ${event.provider_transaction_id}` : ""} · {new Date(event.created_at).toLocaleString("vi-VN")}</li>)}</ul> : null}</section>}
+    {order.payment_method === "payos" && payments && <section className="mt-7 border-y border-border py-5">
+      <h2 className="font-display text-2xl">Đối soát thủ công</h2>
+      <p className="mt-2 max-w-3xl text-sm">Ghi nhận nguồn và bằng chứng đã kiểm tra. Nhân viên không thể tự xác nhận thanh toán; chỉ kết quả PayOS được máy chủ xác minh mới cập nhật payment status.</p>
+      {reconciliation ? <dl className="mt-4 grid gap-3 border-y border-border py-4 text-sm sm:grid-cols-2"><div><dt className="text-muted-foreground">Trạng thái đối soát</dt><dd className="mt-1 font-medium">{reconciliation.status === "open" ? "Đang chờ xử lý" : reconciliation.status === "closed_unpaid" ? "Đã đóng, không ghi nhận thanh toán" : reconciliation.status === "settled" ? "Đã đối soát với trạng thái paid" : reconciliation.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : reconciliation.status}</dd></div><div><dt className="text-muted-foreground">Đưa vào hàng đợi</dt><dd className="mt-1">{new Date(reconciliation.queued_at).toLocaleString("vi-VN")}</dd></div>{reconciliation.resolved_at ? <div><dt className="text-muted-foreground">Đã xử lý lúc</dt><dd className="mt-1">{new Date(reconciliation.resolved_at).toLocaleString("vi-VN")}</dd></div> : null}{reconciliation.late_paid_at ? <div><dt className="text-muted-foreground">Khoản nhận muộn lúc</dt><dd className="mt-1">{new Date(reconciliation.late_paid_at).toLocaleString("vi-VN")}</dd></div> : null}{reconciliation.evidence_source ? <div><dt className="text-muted-foreground">Nguồn bằng chứng</dt><dd className="mt-1">{reconciliation.evidence_source === "payos_dashboard" ? "PayOS Dashboard" : "Hỗ trợ PayOS"}</dd></div> : null}{reconciliation.evidence_reference ? <div className="min-w-0"><dt className="text-muted-foreground">Mã tham chiếu đã ghi nhận</dt><dd className="mt-1 break-all font-medium tabular-nums">{reconciliation.evidence_reference}</dd></div> : null}{reconciliation.staff_note ? <div className="min-w-0"><dt className="text-muted-foreground">Ghi chú nhân viên</dt><dd className="mt-1 break-words">{reconciliation.staff_note}</dd></div> : null}{reconciliation.resolved_by_user_id ? <div><dt className="text-muted-foreground">Nhân viên xử lý</dt><dd className="mt-1">#{reconciliation.resolved_by_user_id}</dd></div> : null}{reconciliation.provider_lookup_result ? <div><dt className="text-muted-foreground">Kết quả tra cứu PayOS</dt><dd className="mt-1 break-words">{reconciliation.provider_lookup_result}</dd></div> : null}</dl> : <p className="mt-3 text-sm">Hồ sơ này không có mục đối soát đang mở.</p>}
+      {reconciliationError ? <p role="alert" className="mt-4 border border-destructive px-4 py-3 text-sm">{reconciliationError}</p> : null}
+      {reconciliationSuccess ? <p role="status" className="mt-4 border-y border-border py-3 text-sm">{reconciliationSuccess}</p> : null}
+      {reconciliation?.status === "open" && paymentIsPaid ? <p role="status" className="mt-4 border border-border px-4 py-3 text-sm">Máy chủ đã xác nhận thanh toán. Đã khóa thao tác đối soát; chỉ tiếp tục fulfillment theo trạng thái đơn.</p> : null}
+      {reconciliation?.status === "late_paid" ? <p role="status" className="mt-4 border border-border px-4 py-3 text-sm">PayOS báo đã nhận tiền sau khi mục đối soát được đóng. Đơn hàng giữ nguyên trạng thái; cần nhân viên theo dõi giao dịch. Không mở lại đơn hoặc tự hoàn tiền.</p> : null}
+      {reconciliation?.status === "closed_unpaid" ? <button type="button" disabled={pending} className={`${buttonClass} mt-4 w-fit`} onClick={() => void checkClosedReconciliation()}>{pending ? "Đang kiểm tra với PayOS…" : "Kiểm tra lại với PayOS"}</button> : null}
+      {reconciliation?.status === "open" && !paymentIsPaid && activePayosLink ? <p role="status" className="mt-4 border border-border px-4 py-3 text-sm">Liên kết PayOS vẫn đang hoạt động. Chưa thể đóng mục đối soát khi khoản thanh toán còn hiệu lực.</p> : null}
+      {reconciliation?.status === "open" && !paymentIsPaid && !activePayosLink ? <form className="mt-5 grid max-w-2xl gap-4" onSubmit={event => void submitReconciliation(event)}>
+        <LabelField label="Nguồn bằng chứng"><select className={inputClass} value={evidenceSource} onChange={event => setEvidenceSource(event.target.value as EvidenceSource)}><option value="payos_dashboard">PayOS Dashboard</option><option value="payos_support">Hỗ trợ PayOS</option></select></LabelField>
+        <LabelField label="Mã tham chiếu thanh toán"><input className={inputClass} name="payment_reference" autoComplete="off" required value={paymentReference} onChange={event => setPaymentReference(event.target.value)} /></LabelField>
+        <LabelField label="Ghi chú xác nhận (được lưu trong nhật ký đối soát)"><textarea className={`${inputClass} min-h-28 py-2`} name="note" required value={reconciliationNote} onChange={event => setReconciliationNote(event.target.value)} /></LabelField>
+        <label className="flex min-h-11 items-start gap-3 text-sm"><input type="checkbox" className="mt-1 size-5 accent-[var(--color-ink-900)] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2" checked={attested} onChange={event => setAttested(event.target.checked)} /><span>Tôi xác nhận nguồn, mã tham chiếu và ghi chú phản ánh bằng chứng tôi đã kiểm tra. Tôi hiểu thao tác này không tự đánh dấu đơn PayOS đã thanh toán.</span></label>
+        <button type="submit" disabled={pending} className={`${primaryClass} w-fit`}>{pending ? "Đang xác minh và gửi…" : "Gửi bằng chứng đối soát"}</button>
+      </form> : null}
+    </section>}
     <section className="mt-8 grid max-w-2xl gap-3">
       {paymentBlocksFulfillment && order.order_status === "pending" ? <p className="border-y border-border py-3 text-sm">Chỉ có thể bắt đầu xử lý PayOS sau khi máy chủ xác nhận đã thanh toán.</p> : null}
       {delivery && !paymentBlocksFulfillment && <button disabled={pending} className={`${primaryClass} w-fit`} onClick={() => void mutate(`/admin/orders/${encodeURIComponent(order.id)}/status`, { order_status: delivery[0] }, `Đã cập nhật trạng thái: ${orderStatusLabels[delivery[0]]}.`)}>{delivery[1]}</button>}

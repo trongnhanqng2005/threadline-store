@@ -43,3 +43,22 @@ CREATE TABLE `payment_webhook_events` (
     KEY `idx_payment_webhook_events_status` (`status`),
     KEY `idx_payment_webhook_events_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+CREATE TABLE `payment_reconciliation_queue` (
+    `id` BIGINT NOT NULL AUTO_INCREMENT,
+    `payment_id` BIGINT NOT NULL,
+    `status` ENUM('open', 'closed_unpaid', 'settled', 'late_paid') NOT NULL DEFAULT 'open',
+    `queued_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `resolved_by_user_id` BIGINT NULL,
+    `evidence_source` ENUM('payos_dashboard', 'payos_support') NULL,
+    `evidence_reference` VARCHAR(191) NULL,
+    `provider_lookup_result` VARCHAR(30) NULL,
+    `staff_note` VARCHAR(500) NULL,
+    `resolved_at` TIMESTAMP NULL,
+    `late_paid_at` TIMESTAMP NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_payment_reconciliation_payment` (`payment_id`),
+    KEY `idx_payment_reconciliation_status_queued` (`status`, `queued_at`, `id`),
+    CONSTRAINT `fk_payment_reconciliation_payment` FOREIGN KEY (`payment_id`) REFERENCES `payments` (`id`),
+    CONSTRAINT `fk_payment_reconciliation_resolver` FOREIGN KEY (`resolved_by_user_id`) REFERENCES `users` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

@@ -186,7 +186,121 @@ final readonly class PaymentService
     public function staffHistory(string $orderId): array
     {
         if ($this->payments->order($orderId) === null) throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
-        return $this->payments->paymentData($orderId);
+        return $this->payments->paymentData($orderId, true);
+    }
+
+    public function reconciliationQueue(int $page, int $limit): array
+    {
+        if ($page < 1 || $limit < 1 || $limit > 100) {
+            throw new ValidationException(['pagination' => ['page must be positive and limit must be between 1 and 100.']]);
+        }
+        return $this->payments->reconciliationQueue($page, $limit);
+    }
+
+    public function resolveReconciliation(string $orderId, string $staffId, array $input): array
+    {
+        $source = $input['evidence_source'] ?? null;
+        $evidence = $input['payment_reference'] ?? null;
+        $note = $input['note'] ?? null;
+        if (count($input) !== 3 || !is_string($source) || !in_array($source, ['payos_dashboard', 'payos_support'], true)) {
+            throw new ValidationException(['evidence_source' => ['Choose payos_dashboard or payos_support.']]);
+        }
+        if (!is_string($evidence) || trim($evidence) === '' || strlen(trim($evidence)) > 191) {
+            throw new ValidationException(['payment_reference' => ['A non-empty external evidence reference of at most 191 characters is required.']]);
+        }
+        if (!is_string($note) || trim($note) === '' || strlen(trim($note)) > 500) {
+            throw new ValidationException(['note' => ['A non-empty staff attestation note of at most 500 characters is required.']]);
+        }
+        $evidence = trim($evidence);
+        $note = trim($note);
+        $order = $this->payments->order($orderId);
+        if ($order === null) throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+        $queue = $this->payments->reconciliationForOrder($orderId);
+        if ($queue === null) throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Đơn hàng chưa có mục đối soát cần xử lý.');
+        if ($order['payment_status'] === 'paid' || $queue['status'] === 'settled') {
+            throw new ApiException(409, 'PAYMENT_ALREADY_PAID', 'Đơn hàng đã được thanh toán.');
+        }
+        if ($queue['status'] === 'closed_unpaid') {
+            if ($queue['evidence_source'] !== $source || $queue['evidence_reference'] !== $evidence || $queue['staff_note'] !== $note) {
+                throw new ApiException(409, 'PAYMENT_RECONCILIATION_ALREADY_RESOLVED', 'Mục đối soát đã được xử lý bằng bằng chứng khác.');
+            }
+            return $this->payments->paymentData($orderId, true);
+        }
+        if ($order['payment_method'] !== 'payos') {
+            throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Chỉ hỗ trợ đối soát PayOS.');
+        }
+        $attempt = $this->payments->byCode((string) $queue['payos_order_code']);
+        if ($attempt === null) throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Không tìm thấy lần thanh toán cần đối soát.');
+        $provider = $this->lookup($attempt);
+        if ($provider['settled']) {
+            if (!PaymentRules::matchesSuccessfulLookup($attempt, $provider)) {
+                throw new ApiException(409, 'PAYMENT_MISMATCH', 'Dữ liệu thanh toán không khớp đơn hàng.');
+            }
+            $this->settleLookup($attempt, $provider);
+            throw new ApiException(409, 'PAYMENT_ALREADY_PAID', 'Nhà cung cấp xác nhận đơn hàng đã được thanh toán.');
+        }
+        if ($provider['exists'] && $provider['status'] === 'pending') {
+            throw new ApiException(409, 'PAYMENT_PROVIDER_ACTIVE', 'Liên kết thanh toán vẫn đang hoạt động.');
+        }
+        if ($provider['exists'] && (!$this->matchesProviderIdentity($attempt, $provider)
+            || !$this->isVerifiedUnpaidTerminal($attempt, $provider))) {
+            throw new ApiException(409, 'PAYMENT_PROVIDER_AMBIGUOUS', 'Kết quả nhà cung cấp chưa đủ căn cứ để đóng đối soát.');
+        }
+        if (!$provider['exists'] && $attempt['payment_link_id'] !== null) {
+            throw new ApiException(409, 'PAYMENT_PROVIDER_AMBIGUOUS', 'Không thể xác minh liên kết đã lưu với nhà cung cấp.');
+        }
+
+        $lookupResult = $provider['exists'] ? (string) $provider['status'] : 'http_404';
+        $this->payments->transaction(function () use ($orderId, $attempt, $staffId, $source, $evidence, $note, $lookupResult): void {
+            $lockedOrder = $this->payments->order($orderId, null, true);
+            $lockedAttempt = $this->payments->byCode($attempt['payos_order_code'], true);
+            $queue = $this->payments->reconciliationForOrder($orderId, true);
+            if ($lockedOrder === null || $lockedAttempt === null || $queue === null) {
+                throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Mục đối soát đã thay đổi.');
+            }
+            if ($queue['status'] === 'closed_unpaid') {
+                if ($queue['evidence_source'] === $source && $queue['evidence_reference'] === $evidence && $queue['staff_note'] === $note) return;
+                throw new ApiException(409, 'PAYMENT_RECONCILIATION_ALREADY_RESOLVED', 'Mục đối soát đã được xử lý bằng bằng chứng khác.');
+            }
+            if ($lockedOrder['payment_status'] === 'paid' || $lockedAttempt['status'] === 'paid') {
+                throw new ApiException(409, 'PAYMENT_ALREADY_PAID', 'Đơn hàng đã được thanh toán.');
+            }
+            if ($lockedOrder['order_status'] !== 'pending' || $lockedOrder['payment_status'] !== 'unpaid'
+                || $lockedAttempt['status'] !== 'pending' || $lockedAttempt['payment_link_id'] !== null) {
+                throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Trạng thái thanh toán đã thay đổi.');
+            }
+            $this->payments->setStatus((string) $lockedAttempt['id'], 'failed');
+            $this->payments->cancelOrderAndRestock($orderId, 'PayOS payment manually reconciled as not paid');
+            if (!$this->payments->closeReconciliation((string) $queue['id'], $staffId, $source, $evidence, $note, $lookupResult)) {
+                throw new ApiException(409, 'PAYMENT_RECONCILIATION_ALREADY_RESOLVED', 'Mục đối soát đã được xử lý.');
+            }
+        });
+        return $this->payments->paymentData($orderId, true);
+    }
+
+    public function checkReconciliation(string $orderId): array
+    {
+        $order = $this->payments->order($orderId);
+        if ($order === null) throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+        $queue = $this->payments->reconciliationForOrder($orderId);
+        if ($queue === null) throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Đơn hàng chưa có mục đối soát cần kiểm tra.');
+        if (in_array($queue['status'], ['settled', 'late_paid'], true)) return $this->payments->paymentData($orderId, true);
+        if ($queue['status'] !== 'closed_unpaid') {
+            throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Chỉ có thể kiểm tra lại mục đã đóng thủ công.');
+        }
+        $attempt = $this->payments->byCode((string) $queue['payos_order_code']);
+        if ($attempt === null) throw new ApiException(409, 'PAYMENT_RECONCILIATION_NOT_ELIGIBLE', 'Không tìm thấy lần thanh toán cần kiểm tra.');
+        $provider = $this->lookup($attempt);
+        if ($provider['settled']) {
+            if (!PaymentRules::matchesSuccessfulLookup($attempt, $provider)) {
+                throw new ApiException(409, 'PAYMENT_MISMATCH', 'Dữ liệu thanh toán không khớp đơn hàng.');
+            }
+            $this->settleLookup($attempt, $provider);
+        } elseif ($provider['exists'] && (!$this->matchesProviderIdentity($attempt, $provider)
+            || ($provider['status'] === 'paid' && !$this->isVerifiedUnpaidTerminal($attempt, $provider)))) {
+            throw new ApiException(409, 'PAYMENT_PROVIDER_AMBIGUOUS', 'Kết quả nhà cung cấp chưa đủ căn cứ để cập nhật đối soát.');
+        }
+        return $this->payments->paymentData($orderId, true);
     }
 
     public function webhook(array $envelope, string $rawBody): array
@@ -215,8 +329,13 @@ final readonly class PaymentService
             ]) === false) {
                 throw new ApiException(422, 'PAYMENT_MISMATCH', 'Số tiền hoặc mã đơn thanh toán không khớp.');
             }
-            if (!is_string($locked['payment_link_id']) || !is_string($data['paymentLinkId'] ?? null)
-                || !hash_equals($locked['payment_link_id'], $data['paymentLinkId'])) {
+            $reconciliation = $this->payments->reconciliationForOrder((string) $order['id'], true);
+            $queuedUnknownLink = $reconciliation !== null && in_array($reconciliation['status'], ['open', 'closed_unpaid'], true)
+                && $locked['payment_link_id'] === null;
+            $latePaidEventReplay = $locked['payment_link_id'] === null && is_string($data['paymentLinkId'] ?? null)
+                && $this->payments->hasMatchingRecordedPaymentEvent($eventKey, (string) $code, $amount, $data['paymentLinkId']);
+            if ((!is_string($locked['payment_link_id']) || !is_string($data['paymentLinkId'] ?? null)
+                || !hash_equals($locked['payment_link_id'], $data['paymentLinkId'])) && !$queuedUnknownLink && !$latePaidEventReplay) {
                 throw new ApiException(422, 'PAYMENT_MISMATCH', 'Liên kết thanh toán không khớp đơn hàng.');
             }
             $recorded = $this->payments->recordEvent(
@@ -226,6 +345,11 @@ final readonly class PaymentService
             );
             if (!$recorded) return ['duplicate' => true];
             $this->payments->setStatus((string) $locked['id'], 'paid', true);
+            if ($order['order_status'] === 'cancelled' && $reconciliation !== null && $reconciliation['status'] === 'closed_unpaid') {
+                $this->payments->markManualLatePaid((string) $locked['id'], (string) $order['id']);
+            } else {
+                $this->payments->settleReconciliation((string) $locked['id']);
+            }
             if (PaymentRules::canSettleOrder($order['order_status'], $order['payment_status'])) {
                 $this->payments->updateOrderPaid((string) $order['id']);
             }
@@ -234,8 +358,9 @@ final readonly class PaymentService
         return ['accepted' => true, ...$result];
     }
 
-    public function expireDue(int $now, int $limit = 100): int
+    public function expireDue(int $now, int $limit = 100, bool $enqueueUnresolved = true): int
     {
+        if ($enqueueUnresolved) $this->queueUnresolvedCreates($now, $limit);
         $candidates = $this->payments->expiredCodes($now, $limit);
         $expired = 0;
         foreach ($candidates as $candidate) {
@@ -274,6 +399,35 @@ final readonly class PaymentService
             if ($changed) $expired++;
         }
         return $expired;
+    }
+
+    public function queueUnresolvedCreates(int $now, int $limit = 100): int
+    {
+        $queued = 0;
+        foreach ($this->payments->unresolvedCreateClaims($now - 900, $limit) as $candidate) {
+            $attempt = $this->payments->byCode($candidate['payos_order_code']);
+            if ($attempt === null) continue;
+            try {
+                $provider = $this->lookup($attempt);
+            } catch (ApiException) {
+                continue;
+            }
+            if ($provider['settled']) {
+                if (PaymentRules::matchesSuccessfulLookup($attempt, $provider)) $this->settleLookup($attempt, $provider);
+                continue;
+            }
+            if ($provider['exists']) continue;
+            $this->payments->transaction(function () use ($candidate, &$queued): void {
+                $order = $this->payments->order($candidate['order_id'], null, true);
+                $attempt = $this->payments->byCode($candidate['payos_order_code'], true);
+                if ($order === null || $attempt === null || $attempt['status'] !== 'pending'
+                    || $attempt['payment_link_id'] !== null || $order['payment_method'] !== 'payos'
+                    || $order['order_status'] !== 'pending' || $order['payment_status'] !== 'unpaid') return;
+                $this->payments->enqueueReconciliation((string) $attempt['id']);
+                $queued++;
+            });
+        }
+        return $queued;
     }
 
     private function createProviderLink(array $order, array $attempt): array
@@ -362,6 +516,7 @@ final readonly class PaymentService
         $this->payments->transaction(function () use ($attempt, $provider): void {
             $order = $this->payments->order($attempt['order_id'], null, true);
             $locked = $this->payments->byCode($attempt['payos_order_code'], true);
+            $reconciliation = $this->payments->reconciliationForOrder((string) $attempt['order_id'], true);
             if ($order === null || $locked === null || !PaymentRules::matchesSuccessfulLookup($locked, $provider)) return;
             $transactionId = $provider['transactionId'] ?? null;
             $eventKey = is_string($transactionId) && $transactionId !== ''
@@ -383,6 +538,11 @@ final readonly class PaymentService
                 $payload,
             );
             if ($locked['status'] !== 'paid') $this->payments->setStatus((string) $locked['id'], 'paid', true);
+            if ($order['order_status'] === 'cancelled' && $reconciliation !== null && $reconciliation['status'] === 'closed_unpaid') {
+                $this->payments->markManualLatePaid((string) $locked['id'], (string) $order['id']);
+            } else {
+                $this->payments->settleReconciliation((string) $locked['id']);
+            }
             if (PaymentRules::canSettleOrder($order['order_status'], $order['payment_status'])) {
                 $this->payments->updateOrderPaid((string) $order['id']);
             }
@@ -417,6 +577,15 @@ final readonly class PaymentService
             && ($provider['amount'] ?? null) === intdiv(CheckoutRules::moneyToMinorUnits($attempt['amount']), 100)
             && ($providerLink === null || (is_string($providerLink) && $providerLink !== ''))
             && ($attempt['payment_link_id'] === null || (is_string($providerLink) && hash_equals((string) $attempt['payment_link_id'], $providerLink)));
+    }
+
+    private function isVerifiedUnpaidTerminal(array $attempt, array $provider): bool
+    {
+        if (!PaymentRules::isVerifiedTerminalNonPaid($provider)) return false;
+        if (!is_string($provider['linkId'] ?? null) || $provider['linkId'] === '') return false;
+        $amount = intdiv(CheckoutRules::moneyToMinorUnits((string) $attempt['amount']), 100);
+        return (($provider['amountPaid'] ?? null) === null || $provider['amountPaid'] === 0)
+            && (($provider['amountRemaining'] ?? null) === null || $provider['amountRemaining'] === $amount);
     }
 
     private function orderReturnUrl(string $baseUrl, string $orderId): string

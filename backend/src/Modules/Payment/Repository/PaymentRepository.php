@@ -170,7 +170,25 @@ final readonly class PaymentRepository
         return false;
     }
 
-    public function paymentData(string $orderId): array
+    public function hasMatchingRecordedPaymentEvent(string $eventKey, string $code, int $amount, string $linkId): bool
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT payos_order_code, status, payload FROM payment_webhook_events
+             WHERE provider='payos' AND provider_event_key=:event_key",
+        );
+        $statement->execute(['event_key' => $eventKey]);
+        $event = $statement->fetch();
+        if (!is_array($event) || (string) $event['payos_order_code'] !== $code) return false;
+        $payload = json_decode((string) $event['payload'], true);
+        return is_array($payload)
+            && in_array($event['status'], ['paid', 'late_success'], true)
+            && ($payload['code'] ?? null) === '00'
+            && ($payload['amount'] ?? null) === $amount
+            && is_string($payload['paymentLinkId'] ?? null)
+            && hash_equals($linkId, $payload['paymentLinkId']);
+    }
+
+    public function paymentData(string $orderId, bool $includeStaffReconciliation = false): array
     {
         $attempts = $this->pdo->prepare(
             'SELECT CAST(id AS CHAR) id, CAST(payos_order_code AS CHAR) reference,
@@ -188,6 +206,14 @@ final readonly class PaymentRepository
         );
         $events->execute(['id' => $orderId]);
         $order = $this->order($orderId);
+        $reconciliationQuery = $this->pdo->prepare(
+            'SELECT q.status, q.evidence_source, q.evidence_reference, q.provider_lookup_result,
+                    q.resolved_by_user_id, q.staff_note, q.queued_at, q.resolved_at
+             FROM payment_reconciliation_queue q INNER JOIN payments p ON p.id=q.payment_id
+             WHERE p.order_id=:id ORDER BY q.id DESC LIMIT 1',
+        );
+        $reconciliationQuery->execute(['id' => $orderId]);
+        $reconciliation = $reconciliationQuery->fetch();
         $attemptRows = $attempts->fetchAll();
         foreach ($attemptRows as &$row) {
             $row['expires_at'] = $row['expires_at'] === null ? null : $this->formatDate((string) $row['expires_at']);
@@ -202,6 +228,7 @@ final readonly class PaymentRepository
             'order_status' => $order['order_status'], 'payment_method' => $order['payment_method'],
             'payment_status' => $order['payment_status'],
             'attempts' => $attemptRows, 'events' => $eventRows,
+            'reconciliation' => $reconciliation === false ? null : $this->presentReconciliation($reconciliation, $includeStaffReconciliation),
         ];
     }
 
@@ -245,5 +272,129 @@ final readonly class PaymentRepository
         $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
         $statement->execute();
         return $statement->fetchAll();
+    }
+
+    public function unresolvedCreateClaims(int $cutoff, int $limit): array
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT CAST(p.id AS CHAR) id, CAST(p.order_id AS CHAR) order_id,
+                    CAST(p.payos_order_code AS CHAR) payos_order_code
+             FROM payments p INNER JOIN orders o ON o.id=p.order_id
+             LEFT JOIN payment_reconciliation_queue q ON q.payment_id=p.id
+             WHERE p.status='pending' AND p.payment_link_id IS NULL AND p.create_claimed_at IS NOT NULL
+               AND p.create_claimed_at<=FROM_UNIXTIME(:cutoff) AND o.payment_method='payos'
+               AND o.order_status='pending' AND o.payment_status='unpaid'
+               AND q.id IS NULL
+             ORDER BY p.create_claimed_at, p.id LIMIT :limit",
+        );
+        $statement->bindValue(':cutoff', $cutoff, PDO::PARAM_INT);
+        $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $statement->execute();
+        return $statement->fetchAll();
+    }
+
+    public function enqueueReconciliation(string $paymentId): void
+    {
+        $statement = $this->pdo->prepare(
+            "INSERT INTO payment_reconciliation_queue (payment_id, status)
+             VALUES (:payment_id, 'open')
+             ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)",
+        );
+        $statement->execute(['payment_id' => $paymentId]);
+    }
+
+    public function reconciliationQueue(int $page, int $limit): array
+    {
+        $count = (int) $this->pdo->query("SELECT COUNT(*) FROM payment_reconciliation_queue WHERE status IN ('open', 'late_paid')")->fetchColumn();
+        $statement = $this->pdo->prepare(
+            "SELECT CAST(p.order_id AS CHAR) order_id, CAST(p.payos_order_code AS CHAR) payment_reference,
+                    q.status, q.queued_at
+             FROM payment_reconciliation_queue q INNER JOIN payments p ON p.id=q.payment_id
+             WHERE q.status IN ('open', 'late_paid') ORDER BY q.queued_at, q.id LIMIT :limit OFFSET :offset",
+        );
+        $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $statement->bindValue(':offset', ($page - 1) * $limit, PDO::PARAM_INT);
+        $statement->execute();
+        $items = $statement->fetchAll();
+        foreach ($items as &$item) $item['queued_at'] = $this->formatDate((string) $item['queued_at']);
+        unset($item);
+        return ['items' => $items, 'page' => $page, 'limit' => $limit, 'total' => $count];
+    }
+
+    public function reconciliationForOrder(string $orderId, bool $lock = false): ?array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT q.id, CAST(q.payment_id AS CHAR) payment_id, CAST(p.order_id AS CHAR) order_id,
+                    CAST(p.payos_order_code AS CHAR) payos_order_code,
+                    q.status, q.evidence_reference,
+                    q.evidence_source, q.resolved_by_user_id, q.staff_note, q.provider_lookup_result,
+                    q.queued_at, q.resolved_at, q.late_paid_at
+             FROM payment_reconciliation_queue q INNER JOIN payments p ON p.id=q.payment_id
+             WHERE p.order_id=:order_id ORDER BY q.id DESC LIMIT 1'
+            . ($lock ? ' FOR UPDATE' : ''),
+        );
+        $statement->execute(['order_id' => $orderId]);
+        return $statement->fetch() ?: null;
+    }
+
+    public function closeReconciliation(string $id, string $staffId, string $evidenceSource, string $evidenceReference, string $note, string $lookupResult): bool
+    {
+        $statement = $this->pdo->prepare(
+            "UPDATE payment_reconciliation_queue
+             SET status='closed_unpaid', resolved_by_user_id=:staff_id, evidence_source=:evidence_source,
+                 evidence_reference=:evidence,
+                 staff_note=:note, provider_lookup_result=:lookup_result, resolved_at=CURRENT_TIMESTAMP
+             WHERE id=:id AND status='open'",
+        );
+        $statement->execute([
+            'staff_id' => $staffId, 'evidence_source' => $evidenceSource,
+            'evidence' => $evidenceReference, 'note' => $note,
+            'lookup_result' => $lookupResult, 'id' => $id,
+        ]);
+        return $statement->rowCount() === 1;
+    }
+
+    private function presentReconciliation(array $reconciliation, bool $includeStaffFields): array
+    {
+        $presented = [
+            'status' => $reconciliation['status'],
+            'queued_at' => $this->formatDate((string) $reconciliation['queued_at']),
+            'resolved_at' => $reconciliation['resolved_at'] === null ? null : $this->formatDate((string) $reconciliation['resolved_at']),
+        ];
+        if ($includeStaffFields) {
+            $presented += [
+                'evidence_source' => $reconciliation['evidence_source'],
+                'evidence_reference' => $reconciliation['evidence_reference'],
+                'staff_note' => $reconciliation['staff_note'],
+                'resolved_by_user_id' => $reconciliation['resolved_by_user_id'] === null ? null : (string) $reconciliation['resolved_by_user_id'],
+                'provider_lookup_result' => $reconciliation['provider_lookup_result'],
+                'late_paid_at' => $reconciliation['late_paid_at'] === null ? null : $this->formatDate((string) $reconciliation['late_paid_at']),
+            ];
+        }
+        return $presented;
+    }
+
+    public function settleReconciliation(string $paymentId): void
+    {
+        $statement = $this->pdo->prepare(
+            "UPDATE payment_reconciliation_queue SET status='settled', provider_lookup_result='paid',
+                    resolved_at=CURRENT_TIMESTAMP WHERE payment_id=:payment_id AND status='open'",
+        );
+        $statement->execute(['payment_id' => $paymentId]);
+    }
+
+    public function markManualLatePaid(string $paymentId, string $orderId): void
+    {
+        $statement = $this->pdo->prepare(
+            "UPDATE payment_reconciliation_queue SET status='late_paid', late_paid_at=CURRENT_TIMESTAMP
+             WHERE payment_id=:payment_id AND status='closed_unpaid'",
+        );
+        $statement->execute(['payment_id' => $paymentId]);
+        if ($statement->rowCount() !== 1) return;
+        $order = $this->pdo->prepare(
+            "UPDATE orders SET payment_status='paid', updated_at=CURRENT_TIMESTAMP
+             WHERE id=:id AND order_status='cancelled' AND payment_status='unpaid'",
+        );
+        $order->execute(['id' => $orderId]);
     }
 }

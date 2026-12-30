@@ -275,6 +275,18 @@ $router->get('/api/v1/admin/orders/{order_id}/payments', static function (Reques
     if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
     return $authMiddleware->handle($request, ['staff', 'admin'], static fn (): JsonResponse => $paymentController->staffHistory($params));
 });
+$router->get('/api/v1/admin/payments/reconciliation', static function (Request $request) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (): JsonResponse => $paymentController->reconciliationQueue($request));
+});
+$router->post('/api/v1/admin/orders/{order_id}/payments/reconciliation/resolve', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (array $user): JsonResponse => $paymentController->resolveReconciliation($user, $request, $params));
+});
+$router->post('/api/v1/admin/orders/{order_id}/payments/reconciliation/check', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (): JsonResponse => $paymentController->checkReconciliation($params));
+});
 $router->patch('/api/v1/admin/orders/{order_id}/status', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
     $request, ['staff', 'admin'], static fn (array $user): JsonResponse => $adminOrderController->status($user, $request, $params),
 ));

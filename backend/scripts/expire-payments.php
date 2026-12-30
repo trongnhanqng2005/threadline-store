@@ -55,7 +55,10 @@ try {
         'https://threadline.invalid/return/{orderId}',
         'https://threadline.invalid/cancel/{orderId}',
     );
-    fwrite(STDOUT, sprintf("Expired and cancelled %d PayOS order(s).\n", $service->expireDue(time(), $limit)));
+    $now = time();
+    $queued = $service->queueUnresolvedCreates($now, $limit);
+    $expired = $service->expireDue($now, $limit, false);
+    fwrite(STDOUT, sprintf("Queued %d unresolved PayOS create(s); expired and cancelled %d order(s).\n", $queued, $expired));
 } catch (Throwable) {
     fwrite(STDERR, "Payment expiry reconciliation failed.\n");
     exit(1);

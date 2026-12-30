@@ -228,4 +228,5 @@ export type OrderPayment = {
   payment_status: string;
   attempts: PaymentAttempt[];
   events: PaymentEvent[];
+  reconciliation?: { status: string; queued_at: string; resolved_at: string | null; late_paid_at?: string | null } | null;
 };

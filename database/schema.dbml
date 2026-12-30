@@ -375,6 +375,24 @@ Table payment_webhook_events {
   }
 }
 
+Table payment_reconciliation_queue {
+  id bigint [pk, increment]
+  payment_id bigint [not null, unique]
+  status varchar(30) [not null, default: 'open', note: 'open, closed_unpaid, settled, or late_paid follow-up']
+  queued_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  resolved_by_user_id bigint
+  evidence_source varchar(30) [note: 'payos_dashboard or payos_support']
+  evidence_reference varchar(191) [note: 'External reconciliation evidence reference provided by staff']
+  provider_lookup_result varchar(30) [note: 'Fresh gateway lookup classification; HTTP 404 is explicitly not a signed provider response']
+  staff_note varchar(500) [note: 'Staff attestation context; omitted from customer projections']
+  resolved_at timestamp
+  late_paid_at timestamp
+
+  indexes {
+    (status, queued_at, id)
+  }
+}
+
 // ==========================================
 // 5. AFTER-SALES: RETURNS & REVIEWS
 // ==========================================
@@ -485,6 +503,8 @@ Ref: order_items.variant_id > product_variants.id
 Ref: order_status_histories.order_id > orders.id
 Ref: order_status_histories.changed_by_user_id > users.id
 Ref: payments.order_id > orders.id
+Ref: payment_reconciliation_queue.payment_id > payments.id
+Ref: payment_reconciliation_queue.resolved_by_user_id > users.id
 
 Ref: return_requests.order_id > orders.id
 Ref: return_requests.processed_by_user_id > users.id

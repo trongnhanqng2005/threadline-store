@@ -29,7 +29,14 @@ final class MockPaymentGateway implements PaymentGatewayInterface
     {
         $orderCode = $this->positiveInt($orderCode);
         $linkId = self::linkIdFor($orderCode);
-        if ($expectedLinkId !== null && !hash_equals($linkId, $expectedLinkId)) {
+        if ($expectedLinkId === self::paidLinkIdFor($orderCode) && $expectedAmount !== null) {
+            return [
+                ...$this->record($orderCode, $expectedAmount, $expectedExpiry, $expectedLinkId, 'paid'),
+                'checkoutUrl' => 'https://mock.payos.invalid/checkout/' . $expectedLinkId,
+                'qrCode' => 'MOCK-PAYOS-' . $orderCode,
+            ];
+        }
+        if ($expectedLinkId === null || !hash_equals($linkId, $expectedLinkId)) {
             return [
                 'exists' => false,
                 'settled' => false,
@@ -62,6 +69,11 @@ final class MockPaymentGateway implements PaymentGatewayInterface
     private static function linkIdFor(int $orderCode): string
     {
         return 'mock_' . substr(hash('sha256', 'threadline-payos-' . $orderCode), 0, 32);
+    }
+
+    public static function paidLinkIdFor(int $orderCode): string
+    {
+        return 'mock_paid_' . $orderCode;
     }
 
     private function record(int $orderCode, int $amount, ?int $expiry, string $linkId, string $status): array

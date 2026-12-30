@@ -43,4 +43,32 @@ final readonly class PaymentController
     {
         return JsonResponse::success($this->payments->staffHistory($params['order_id'] ?? ''));
     }
+
+    public function reconciliationQueue(Request $request): JsonResponse
+    {
+        $page = $this->positiveQueryInt($request->query['page'] ?? 1, 1);
+        $limit = $this->positiveQueryInt($request->query['limit'] ?? 20, 20);
+        return JsonResponse::success($this->payments->reconciliationQueue($page, $limit));
+    }
+
+    public function resolveReconciliation(array $user, Request $request, array $params): JsonResponse
+    {
+        return JsonResponse::success($this->payments->resolveReconciliation(
+            $params['order_id'] ?? '', (string) $user['id'], $request->body,
+        ));
+    }
+
+    public function checkReconciliation(array $params): JsonResponse
+    {
+        return JsonResponse::success($this->payments->checkReconciliation($params['order_id'] ?? ''));
+    }
+
+    private function positiveQueryInt(mixed $value, int $default): int
+    {
+        if ($value === $default) return $default;
+        if ((!is_int($value) && !(is_string($value) && ctype_digit($value))) || (int) $value < 1) {
+            throw new \App\Core\Exception\ValidationException(['pagination' => ['Pagination values must be positive integers.']]);
+        }
+        return (int) $value;
+    }
 }

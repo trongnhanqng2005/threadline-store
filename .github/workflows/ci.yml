@@ -104,8 +104,8 @@ jobs:
         run: |
           actual_database="$(mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --batch --skip-column-names "$DB_DATABASE" -e 'SELECT DATABASE()')"
           test "$actual_database" = "$DB_DATABASE"
-          payment_tables="$(mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --batch --skip-column-names "$DB_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('payments','payment_webhook_events')")"
-          test "$payment_tables" = 2
+          payment_tables="$(mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --batch --skip-column-names "$DB_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('payments','payment_webhook_events','payment_reconciliation_queue')")"
+          test "$payment_tables" = 3
 
       - name: Start guarded test API
         run: |
