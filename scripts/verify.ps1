@@ -17,7 +17,7 @@ $startedServers = [System.Collections.Generic.List[System.Diagnostics.Process]]:
 $locationPushed = $false
 $mutex = [System.Threading.Mutex]::new($false, 'Global\ThreadlineStoreVerifyTestDatabase')
 $mutexOwned = $false
-$environmentKeys = @('DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'HEALTH_TEST_BASE_URL', 'BACKEND_PROXY_TARGET', 'COMPOSER_HOME', 'COMPOSER_CACHE_DIR', 'npm_config_cache', 'PLAYWRIGHT_BROWSERS_PATH', 'TEMP', 'TMP', 'MYSQL_PWD')
+$environmentKeys = @('DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'APP_ENV', 'PAYOS_DRIVER', 'PAYOS_CHECKSUM_KEY', 'HEALTH_TEST_BASE_URL', 'BACKEND_PROXY_TARGET', 'COMPOSER_HOME', 'COMPOSER_CACHE_DIR', 'npm_config_cache', 'PLAYWRIGHT_BROWSERS_PATH', 'TEMP', 'TMP', 'MYSQL_PWD')
 $savedEnvironment = @{}
 
 foreach ($key in $environmentKeys) {
@@ -93,7 +93,7 @@ echo json_encode(['database' => $pdo->query('SELECT DATABASE()')->fetchColumn(),
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect schema and demo fixtures through the guarded PDO connection.' }
     try { $schema = (($output -join "`n") | ConvertFrom-Json) } catch { throw 'TestDatabaseGuard returned invalid schema inspection data.' }
     if ($schema.database -cne $expectedDatabase) { throw 'Schema preflight connected to an unexpected database.' }
-    $requiredTables = @('roles', 'users', 'password_resets', 'user_addresses', 'categories', 'products', 'colors', 'sizes', 'product_variants', 'product_images', 'carts', 'cart_items', 'coupons', 'orders', 'order_items', 'order_status_histories', 'return_requests', 'return_request_items', 'return_request_images', 'reviews', 'store_settings', 'cart_sync_receipts')
+    $requiredTables = @('roles', 'users', 'password_resets', 'user_addresses', 'categories', 'products', 'colors', 'sizes', 'product_variants', 'product_images', 'carts', 'cart_items', 'coupons', 'orders', 'order_items', 'order_status_histories', 'return_requests', 'return_request_items', 'return_request_images', 'reviews', 'store_settings', 'cart_sync_receipts', 'payments', 'payment_webhook_events', 'payment_reconciliation_queue')
     $missing = @($requiredTables | Where-Object { $_ -notin $schema.tables })
     if ($missing.Count -gt 0) { throw "Test schema is incomplete (missing: $($missing -join ', '))." }
     if ($schema.demo_product -lt 1 -or $schema.products -lt 10 -or $schema.seed_variant -lt 1 -or $schema.images -lt 1 -or $schema.demo_users -lt 2) {
@@ -130,6 +130,9 @@ try {
     $env:DB_HOST = $expectedHost
     $env:DB_PORT = $expectedPort
     $env:DB_DATABASE = $expectedDatabase
+    $env:APP_ENV = 'test'
+    $env:PAYOS_DRIVER = 'mock'
+    $env:PAYOS_CHECKSUM_KEY = 'threadline-test-payos-checksum'
     $env:HEALTH_TEST_BASE_URL = $primaryUrl
     $env:BACKEND_PROXY_TARGET = $primaryUrl
 
@@ -152,7 +155,7 @@ try {
         if ([string]::IsNullOrWhiteSpace($resetUsername)) {
             throw 'For -ResetDb, set THREADLINE_RESET_DB_USERNAME for a test-database DDL account.'
         }
-        foreach ($migration in @('001_init_schema.sql', '002_seed_demo_data.sql', '003_cart_sync_receipts.sql')) {
+        foreach ($migration in @('001_init_schema.sql', '002_seed_demo_data.sql', '003_cart_sync_receipts.sql', '004_payos_payments.sql')) {
             if (-not (Test-Path (Join-Path $projectRoot "database/migrations/$migration") -PathType Leaf)) {
                 throw "Required migration file is missing: $migration."
             }
@@ -172,9 +175,9 @@ try {
             }
 
             Write-Host '==> Reset test database schema and fixtures'
-            & $mysql.Source @mysqlArgs '-e' 'SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS return_request_images, return_request_items, return_requests, reviews, order_status_histories, order_items, orders, cart_sync_receipts, cart_items, carts, product_images, product_variants, sizes, colors, products, categories, coupons, store_settings, user_addresses, password_resets, users, roles; SET FOREIGN_KEY_CHECKS=1;'
+            & $mysql.Source @mysqlArgs '-e' 'SET FOREIGN_KEY_CHECKS=0; DROP TABLE IF EXISTS payment_reconciliation_queue, payment_webhook_events, payments, return_request_images, return_request_items, return_requests, reviews, order_status_histories, order_items, orders, cart_sync_receipts, cart_items, carts, product_images, product_variants, sizes, colors, products, categories, coupons, store_settings, user_addresses, password_resets, users, roles; SET FOREIGN_KEY_CHECKS=1;'
             if ($LASTEXITCODE -ne 0) { throw 'Could not reset tables in the verified test database.' }
-            foreach ($migration in @('001_init_schema.sql', '002_seed_demo_data.sql', '003_cart_sync_receipts.sql')) {
+            foreach ($migration in @('001_init_schema.sql', '002_seed_demo_data.sql', '003_cart_sync_receipts.sql', '004_payos_payments.sql')) {
                 Write-Host "==> Apply $migration"
                 & $mysql.Source @mysqlArgs '-e' "source database/migrations/$migration"
                 if ($LASTEXITCODE -ne 0) { throw "Migration $migration failed." }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { StorefrontLayout } from "@/components/layout/storefront-layout";
 import { AccountLayout } from "@/features/account/components/account-layout";
-import { getOrder, getOrderStatusHistory, requestOrderCancellation } from "@/features/cart/api";
+import { getOrder, getOrderPayment, getOrderStatusHistory, requestOrderCancellation } from "@/features/cart/api";
 import { ApiError } from "@/lib/api-client";
 import { formatVnd } from "@/lib/formatters";
 
@@ -29,17 +29,24 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     queryFn: ({ signal }) => getOrder(orderId, signal),
     retry: false,
   });
+  const order = orderQuery.data;
   const historyQuery = useQuery({
     queryKey: ["customer-order-history", orderId],
     queryFn: ({ signal }) => getOrderStatusHistory(orderId, signal),
     enabled: Boolean(orderQuery.data),
     retry: false,
   });
+  const paymentQuery = useQuery({
+    queryKey: ["order-payment", orderId],
+    queryFn: ({ signal }) => getOrderPayment(orderId, signal),
+    enabled: order?.payment_method === "payos",
+    retry: false,
+  });
+  const lateSuccess = paymentQuery.data?.order_status === "cancelled" && paymentQuery.data.events.some((event) => event.event_status === "late_success");
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const order = orderQuery.data;
 
   async function cancelOrder() {
     if (!order || !reason.trim() || pending) return;
@@ -82,12 +89,13 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                   <h2 className="font-display text-2xl leading-tight">{order.order_code}</h2>
                   <p className="mt-2 text-sm text-muted-foreground">{new Date(order.created_at).toLocaleString("vi-VN")}</p>
                 </div>
-                <span className="text-sm font-medium">{statusLabels[order.order_status] ?? "Đang cập nhật"}</span>
+                <div className="text-right text-sm"><p className="font-medium">{statusLabels[order.order_status] ?? "Đang cập nhật"}</p><p className="mt-1 text-muted-foreground">{order.payment_method === "payos" ? "PayOS" : "COD"} · {order.payment_status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}</p></div>
               </div>
             </header>
 
             {message ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">{message}</p> : null}
             {error ? <p role="alert" className="mt-5 border border-destructive px-4 py-3 text-sm">{error}</p> : null}
+            {lateSuccess ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">PayOS đã xác nhận nhận tiền sau khi đơn bị hủy. Đơn vẫn giữ trạng thái đã hủy và chưa được mở lại; nhân viên sẽ đối soát giao dịch thủ công.</p> : null}
 
             <section className="mt-7">
               <h3 className="text-lg font-semibold">Tiến trình đơn hàng</h3>
@@ -134,11 +142,23 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                 <div className="flex justify-between gap-4"><dt>Tạm tính</dt><dd className="tabular-nums">{formatVnd(Number(order.subtotal_amount))}</dd></div>
                 <div className="flex justify-between gap-4"><dt>Phí vận chuyển</dt><dd className="tabular-nums">{formatVnd(Number(order.shipping_fee))}</dd></div>
                 <div className="flex justify-between gap-4 border-t border-border-subtle pt-3 text-base font-semibold"><dt>Tổng cộng</dt><dd className="tabular-nums">{formatVnd(Number(order.total_amount))}</dd></div>
-                <p className="text-muted-foreground">Thanh toán khi nhận hàng</p>
+                <p className="text-muted-foreground">{order.payment_method === "payos" ? "Thanh toán qua PayOS" : "Thanh toán khi nhận hàng (COD)"}</p>
               </dl>
             </section>
 
-            {order.order_status === "pending" ? (
+            {order.payment_method === "payos" ? (
+              <section className="mt-8 border-t border-border-subtle pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="text-lg font-semibold">Lịch sử thanh toán</h3>
+                  {order.payment_status !== "paid" && order.order_status === "pending" ? <a href={`/account/orders/${encodeURIComponent(String(order.id))}/payment`} className="inline-flex min-h-11 items-center justify-center border border-input px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">Mở phiên thanh toán</a> : null}
+                </div>
+                {paymentQuery.isPending ? <p role="status" className="mt-3 text-sm text-muted-foreground">Đang tải lịch sử thanh toán…</p> : null}
+                {paymentQuery.isError ? <div role="alert" className="mt-3 text-sm"><p>Chưa tải được lịch sử thanh toán.</p><button type="button" onClick={() => void paymentQuery.refetch()} className="mt-2 min-h-11 underline">Thử lại</button></div> : null}
+                {paymentQuery.data?.attempts.length ? <ol className="mt-3 divide-y divide-border-subtle border-y border-border-subtle">{paymentQuery.data.attempts.map((attempt) => <li key={String(attempt.id)} className="grid min-w-0 gap-1 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto]"><p className="min-w-0">{attempt.reference} · {attempt.status} · <span className="tabular-nums">{formatVnd(Number(attempt.amount))}</span></p><time className="text-muted-foreground" dateTime={attempt.created_at}>{new Date(attempt.created_at).toLocaleString("vi-VN")}</time></li>)}</ol> : null}
+              </section>
+            ) : null}
+
+            {order.order_status === "pending" && order.payment_method === "cod" ? (
               <section className="mt-8 border-t border-border-subtle pt-6">
                 <h3 className="text-lg font-semibold">Yêu cầu hủy đơn</h3>
                 <label htmlFor="cancel-reason" className="mt-3 block text-sm">Lý do hủy</label>

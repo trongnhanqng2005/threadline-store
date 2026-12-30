@@ -12,7 +12,8 @@ import { CartPage } from "@/features/cart/pages/cart-page";
 import { CheckoutPage } from "@/features/cart/pages/checkout-page";
 import { OrdersPage } from "@/features/cart/pages/orders-page";
 import { OrderDetailPage } from "@/features/cart/pages/order-detail-page";
-import { AdminCategoriesPage, AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage } from "@/features/admin/admin-pages";
+import { PaymentPage } from "@/features/cart/pages/payment-page";
+import { AdminCategoriesPage, AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage, AdminReconciliationPage } from "@/features/admin/admin-pages";
 
 function AdminRootRedirect() {
   useEffect(() => {
@@ -39,6 +40,7 @@ export function App() {
   if (path === "/checkout") return <ProtectedRoute customerOnly><CheckoutPage /></ProtectedRoute>;
   if (path === "/account/orders") return <ProtectedRoute customerOnly><OrdersPage /></ProtectedRoute>;
   if (path === "/admin") return <ProtectedRoute staffOnly><AdminRootRedirect /></ProtectedRoute>;
+  if (path === "/admin/payments/reconciliation") return <ProtectedRoute staffOnly><AdminReconciliationPage /></ProtectedRoute>;
   if (path === "/admin/orders") return <ProtectedRoute staffOnly><AdminOrdersPage /></ProtectedRoute>;
   if (path === "/admin/orders" || path.startsWith("/admin/orders/")) {
     if (path === "/admin/orders") return <ProtectedRoute staffOnly><AdminOrdersPage /></ProtectedRoute>;
@@ -55,6 +57,11 @@ export function App() {
   }
   if (path === "/admin/categories") return <ProtectedRoute staffOnly><AdminCategoriesPage /></ProtectedRoute>;
   if (path.startsWith("/account/orders/")) {
+    if (path.endsWith("/payment")) {
+      let orderId = path.slice("/account/orders/".length, -"/payment".length);
+      try { orderId = decodeURIComponent(orderId); } catch { /* Payment page renders the normal not-found state. */ }
+      return <ProtectedRoute customerOnly><PaymentPage orderId={orderId} /></ProtectedRoute>;
+    }
     let orderId = path.slice("/account/orders/".length);
     try {
       orderId = decodeURIComponent(orderId);

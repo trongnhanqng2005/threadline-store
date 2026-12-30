@@ -191,7 +191,7 @@ final readonly class CheckoutRepository
         return $fee;
     }
 
-    public function createOrder(string $userId, array $address, array $items, array $totals, ?string $note): string
+    public function createOrder(string $userId, array $address, array $items, array $totals, ?string $note, string $paymentMethod = 'cod'): string
     {
         $addressParts = array_filter(
             [$address['street_address'], $address['ward'], $address['district'], $address['province']],
@@ -216,7 +216,7 @@ final readonly class CheckoutRepository
             'discount_amount' => '0.00',
             'shipping_fee' => $totals['shipping_fee'],
             'total_amount' => $totals['total_amount'],
-            'payment_method' => 'cod',
+            'payment_method' => $paymentMethod,
             'payment_status' => 'unpaid',
             'customer_note' => $note,
         ]);
@@ -286,7 +286,7 @@ final readonly class CheckoutRepository
         $count = $this->pdo->prepare('SELECT COUNT(*) FROM orders WHERE ' . $clause);
         $count->execute($params);
         $statement = $this->pdo->prepare(
-            'SELECT id, order_code, order_status, payment_status, total_amount,
+            'SELECT id, order_code, order_status, payment_method, payment_status, total_amount,
                     UNIX_TIMESTAMP(created_at) AS created_at_epoch
              FROM orders WHERE ' . $clause . ' ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset',
         );

@@ -6,8 +6,8 @@ Cấu hình Laragon local phải có hai database riêng trong MySQL tại `127.
 
 | Database | Mục đích | Nội dung |
 |---|---|---|
-| `threadline_store` | Dev/demo persistent | Khi khởi tạo phải nạp migration `001_init_schema.sql` và demo data `002_seed_demo_data.sql`; sau khi khởi tạo có thể xem database trong HeidiSQL. Đây là database cho server dev. |
-| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp migration `001_init_schema.sql`, seed `002_seed_demo_data.sql` cho catalog/E2E fixtures, rồi migration `003_cart_sync_receipts.sql`; suite auth-only không cần catalog seed. CI áp dụng `001`, `002`, rồi `003`. |
+| `threadline_store` | Dev/demo persistent | Khi khởi tạo nạp `001_init_schema.sql` và `002_seed_demo_data.sql`; các migration ứng dụng sau đó được áp dụng một lần theo thứ tự, hiện gồm `003_cart_sync_receipts.sql` và `004_payos_payments.sql`. Đây là database cho server dev. |
+| `threadline_store_test` | PHPUnit Integration và Playwright E2E | Khi khởi tạo nạp `001_init_schema.sql`, seed `002_seed_demo_data.sql` cho catalog/E2E fixtures, rồi `003_cart_sync_receipts.sql` và `004_payos_payments.sql`; suite auth-only không cần catalog seed. CI áp dụng `001`–`004` theo thứ tự. |
 
 Không trỏ test vào `threadline_store`: Integration test tạo user/address, còn test visibility tạo và xóa fixture catalog. Playwright cũng đi qua API và có thể ghi dữ liệu. Nếu không xác nhận được effective database của cả API server và test runner là `threadline_store_test`, không chạy suite. Không dùng test command, reset, truncate hay cleanup trên database dev/demo.
 
@@ -32,7 +32,10 @@ Nạp seed `002` nếu suite cần catalog demo, sau đó áp migration `003_car
 
 ```powershell
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/003_cart_sync_receipts.sql"
+mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/004_payos_payments.sql"
 ```
+
+Trên database hiện hữu, áp `004_payos_payments.sql` đúng một lần sau `003`; không chạy lại migration đã áp dụng. Migrate production theo cùng thứ tự có maintenance/backup plan và rollback code plan trước khi bật PayOS.
 
 Nạp fixture catalog vào database test riêng khi chạy suite catalog/E2E:
 
@@ -45,6 +48,32 @@ Migration schema `003_cart_sync_receipts.sql` cần được áp dụng đúng m
 Seed `002` chỉ dùng cho database demo/test. Upsert giúp chạy lại không tạo dòng seed trùng, nhưng sẽ áp lại giá trị demo lên sản phẩm và biến thể do seed quản lý; không chạy lại tùy tiện nếu đã chỉnh tay dữ liệu demo. Seed gồm 10 sản phẩm, ảnh sản phẩm WebP và biến thể hết hàng `TEE-INK-M`. Seed đổi URL ảnh SVG gốc của demo sang WebP, nhưng giữ URL ảnh tùy chỉnh. Seed tạo hai account `admin@threadline.local` và `customer@threadline.local`; credential demo chỉ dùng local/test, tuyệt đối không dùng trên production. Catalog Integration tests và storefront E2E cần dữ liệu demo trong `threadline_store_test`; suite auth-only có thể dùng schema không seed. Chỉ reset hoặc seed lại `threadline_store_test`, sau khi xác nhận đúng tên database trong lệnh và cấu hình test đang chạy.
 
 Chỉ chép `backend/.env.example` thành `backend/.env` khi chưa có `.env` local. File mẫu và fallback trong `backend/config/database.php` dùng database dev `threadline_store`; giữ `backend/.env` ở database này. Tạo `JWT_SECRET` riêng cho local, ngẫu nhiên và tối thiểu 32 bytes (có thể tạo chuỗi hex bằng `openssl rand -hex 32`); không dùng lại secret giữa local, CI và production. `JWT_TTL_SECONDS` mặc định là 3600 giây, tối đa 3600; `JWT_REMEMBER_TTL_SECONDS` mặc định là 604800 giây, tối đa 604800 và phải lớn hơn TTL thường. Cấu hình triển khai có thể giảm cả hai TTL. Dùng DB account có quyền tối thiểu cho đúng database; không dùng root cho ứng dụng. Không commit `.env` hay secret.
+
+### PayOS local mock and manual 2,000₫ checkout
+
+For automated local verification, `scripts/verify.ps1` sets `APP_ENV=test`, `PAYOS_DRIVER=mock`, and the shared fake checksum `PAYOS_CHECKSUM_KEY=threadline-test-payos-checksum` only in its process tree. CI sets the same values. Tests must not contact PayOS. The test database still uses MySQL; the mock replaces only the provider boundary.
+
+For a no-charge preparation check, use the dev database and a disposable local catalog setup, leave `PAYOS_DRIVER` unset, and stop before submitting an order. PayOS driver configuration is only needed when an order is created; checkout preview reads the cart/address and computes the quote without creating an order or contacting a provider. In Checkout, select the 2,000₫ variant and PayOS, then inspect the server-generated preview total. The amount to expect from PayOS is exactly the displayed `total_amount` (2,000₫ × quantity + current shipping fee − applicable discount); do not assume it is 2,000₫. Do not set `PAYOS_DRIVER=mock` against the persistent dev database; the mock is for automated verification on `threadline_store_test` only. Do not use the test database for a manual provider transaction.
+
+For a deliberate real provider check, use the dev database and only continue after reviewing the exact preview total:
+
+1. In Admin, set one active product variant to **2,000₫** and ensure its stock is available. The checkout total is 2,000₫ plus the configured shipping fee (and any applicable discount), so verify the payment amount against the displayed order total, not the unit price alone.
+2. In the ignored local `backend/.env`, select the real driver and configure the three PayOS credentials `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, and `PAYOS_CHECKSUM_KEY`. Set both `PAYOS_RETURN_URL` and `PAYOS_CANCEL_URL` to `http://127.0.0.1:<frontend-port>/account/orders/{orderId}/payment?source=payos`; the backend substitutes the literal `{orderId}` before signing the request. Never copy credentials into tracked docs or source.
+3. Start the local dev API on `127.0.0.1:18080` as described below. In another terminal, expose only that API port with a temporary HTTP tunnel. Cloudflare Quick Tunnel command: `cloudflared tunnel --url http://127.0.0.1:18080`; the command prints a temporary `https://<name>.trycloudflare.com` address. The equivalent ngrok command is `ngrok http 18080`. Register the printed public URL plus `/api/v1/payments/payos/webhook` as the PayOS webhook endpoint. The browser return/cancel URLs stay on the local frontend; only the webhook needs a public tunnel URL. Keep the tunnel and local API running only for this manual run. See [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and [ngrok HTTP endpoints](https://ngrok.com/docs/gateway/endpoints/http) for the official command forms.
+4. Submit one PayOS checkout only if you intend to make a real charge, and verify the amount on the provider page matches the exact preview `total_amount`. Complete the provider payment, then confirm that the verified webhook changes payment status while the order fulfillment status remains unchanged. Check customer and Admin payment history for the matching attempt/event.
+
+To start the dev API for the tunnel, use the local dev environment and keep the persistent `.env` pointed at `threadline_store`:
+
+```powershell
+$public = (Resolve-Path backend/public).Path
+php -S 127.0.0.1:18080 -t $public (Join-Path $public 'index.php')
+```
+
+After a real payment, rollback means disabling PayOS/new checkout traffic and reverting application code only after preserving database rows. Keep the order, attempt, and provider events for reconciliation; do not reset/drop tables, delete history, or roll back migration 004. Resolve a provider-confirmed late/duplicate payment through provider operations and staff reconciliation; never restore inventory or issue a refund merely because code was reverted. Maintain a database backup and a forward-compatible schema/code rollback plan before production enablement.
+
+Expiry reconciliation entry point: `php backend/scripts/expire-payments.php [--limit=1..1000]`. Schedule this command with Windows Task Scheduler for Laragon development or Cron on Ubuntu, using the application environment and DB account for that environment. Run it at a regular short interval; it must reconcile the provider before canceling an expired order or restoring reserved stock. Do not schedule it against `threadline_store_test` or share production credentials with local jobs.
+
+The expiry worker and the staff reconciliation queue have separate roles. The scheduled worker checks provider state for expired pending PayOS payments and may cancel/restock only after a verified terminal non-paid result; uncertainty leaves the order pending and inventory reserved for a later run. A verified full `PAID` result updates payment state while leaving fulfillment status unchanged. Staff uses the Admin reconciliation queue to review evidence and record `evidence_source` (`payos_dashboard` or `payos_support`), payment reference, and note after attesting that the evidence was checked. The authenticated actor is recorded by the server. This audit action does not itself settle PayOS or release inventory. An active provider link or verified paid status blocks manual resolution; provider lookup may return `409` or `503`, which leaves the form values available for follow-up. If the case disappears or changes during review, the UI reports `404`/`409` and refreshes server state. After a case is closed as unpaid, staff can select **Kiểm tra lại với PayOS** to call `POST /api/v1/admin/orders/{order_id}/payments/reconciliation/check` with no body. A verified late receipt moves the case to `late_paid`; an unknown result leaves the closed status and evidence audit unchanged; `503` leaves saved state untouched. If verified funds arrive after manual closure, the case status becomes `late_paid` with `late_paid_at`, returns to the queue for investigation, and retains the original evidence audit; keep the order cancelled and do not reopen it or issue an automatic refund. Keep provider/webhook history for investigation; do not infer settlement from a staff note, customer return URL, or scheduled job invocation alone.
 
 ## Cài dependency trên Windows
 
@@ -64,7 +93,7 @@ npm --prefix frontend exec -- playwright install chromium
 
 ### Entry point kiểm tra local
 
-Từ PowerShell tại project root, chạy [`scripts/verify.ps1`](../../scripts/verify.ps1) để thực hiện PHP lint, PHPUnit Unit, PHPUnit Integration, frontend build và Playwright Chromium E2E theo thứ tự. Cần cài sẵn dependency bằng các bước trên. Script dùng Composer/npm/temp artifacts dưới `.artifacts/verify/` và Chromium dưới `.artifacts/playwright-browsers`, không cần `.codex/project-env.ps1`. Target test bắt buộc là `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_DATABASE=threadline_store_test`. Test app dùng credential DML trong `backend/.env.test.local`, được `TestDatabaseGuard` nạp trong process PHP; không dùng root hoặc credential từ `backend/.env` cho test.
+Từ PowerShell tại project root, chạy `scripts/verify.ps1` để thực hiện PHP lint, PHPUnit Unit, PHPUnit Integration, frontend build và Playwright Chromium E2E theo thứ tự. Cần cài sẵn dependency bằng các bước trên. Script dùng Composer/npm/temp artifacts dưới `.artifacts/verify/` và Chromium dưới `.artifacts/playwright-browsers`, không cần `.codex/project-env.ps1`. Target test bắt buộc là `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_DATABASE=threadline_store_test`. Test app dùng credential DML trong `backend/.env.test.local`, được `TestDatabaseGuard` nạp trong process PHP; không dùng root hoặc credential từ `backend/.env` cho test. Orchestrator đặt `APP_ENV=test`, `PAYOS_DRIVER=mock` và checksum test chung `PAYOS_CHECKSUM_KEY=threadline-test-payos-checksum` trong process verify; checksum này chỉ dành cho kiểm thử, không phải provider credential.
 
 Wrapper chạy Playwright với hai Chromium workers để giữ tải local ổn định; timeout, retries và assertions của suite không đổi.
 
@@ -90,7 +119,7 @@ try {
 }
 ```
 
-An unset or empty `THREADLINE_RESET_DB_PASSWORD` means the reset account is passwordless; the script clears any inherited `MYSQL_PWD` before its check. Reset verifies `SELECT DATABASE()` equals exactly `threadline_store_test` through the reset account before any `DROP TABLE`. It checks the three migration files exist before dropping tables, then applies `001`, seed `002`, and `003` in order. The explicit MySQL CLI uses `--default-character-set=utf8mb4` so Vietnamese fixture text is decoded consistently on Windows. Its other safeguards are `--no-defaults`, `--no-login-paths`, TCP, and explicit host/port/database; when present, the password travels only in the process environment, never in command arguments. `MYSQL_PWD` is restored immediately after reset whether it succeeds or fails. The guarded PDO schema/fixture preflight uses PHP single-quoted SQL strings with escaped apostrophes for Windows PowerShell 5.1 native argument handling. Never use `-ResetDb` on `threadline_store`.
+An unset or empty `THREADLINE_RESET_DB_PASSWORD` means the reset account is passwordless; the script clears any inherited `MYSQL_PWD` before its check. Reset verifies `SELECT DATABASE()` equals exactly `threadline_store_test` through the reset account before any `DROP TABLE`. It checks migrations `001`, `002`, `003`, and `004` exist before dropping tables, then applies them in order. The explicit MySQL CLI uses `--default-character-set=utf8mb4` so Vietnamese fixture text is decoded consistently on Windows. Its other safeguards are `--no-defaults`, `--no-login-paths`, TCP, and explicit host/port/database; when present, the password travels only in the process environment, never in command arguments. `MYSQL_PWD` is restored immediately after reset whether it succeeds or fails. The guarded PDO schema/fixture preflight uses PHP single-quoted SQL strings with escaped apostrophes for Windows PowerShell 5.1 native argument handling. Never use `-ResetDb` on `threadline_store`.
 
 ## Chạy và smoke API trên database dev
 

@@ -59,6 +59,7 @@ export function OrdersPage() {
                       <span className="text-sm font-medium">{statusLabels[order.order_status] ?? "Đang cập nhật"}</span>
                     </div>
                     <p className="mt-3 text-sm">Tổng cộng <span className="font-medium tabular-nums">{formatVnd(Number(order.total_amount))}</span></p>
+                    <p className="mt-1 text-sm text-muted-foreground">{order.payment_method === "payos" ? "PayOS" : "COD"} · {order.payment_status === "paid" ? "Đã thanh toán" : "Chưa thanh toán"}</p>
                   </a>
                 </li>
               ))}

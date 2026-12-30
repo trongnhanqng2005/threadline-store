@@ -33,6 +33,15 @@ Enum order_status_enum {
 
 Enum payment_method_enum {
   cod
+  payos
+}
+
+Enum payment_attempt_status_enum {
+  pending
+  paid
+  cancelled
+  expired
+  failed
 }
 
 Enum payment_status_enum {
@@ -322,6 +331,68 @@ Table order_status_histories {
   }
 }
 
+Table payments {
+  id bigint [pk, increment]
+  order_id bigint [not null]
+  provider varchar(30) [not null, default: 'payos']
+  payos_order_code bigint [not null, unique, note: 'Unsigned and CHECK > 0 in MySQL; unique attempt code sent to PayOS']
+  payment_link_id varchar(64) [note: 'PayOS paymentLinkId']
+  checkout_url varchar(500)
+  qr_code text
+  amount decimal(12,2) [not null, note: 'Snapshot of order total in VND']
+  status payment_attempt_status_enum [not null, default: 'pending']
+  expires_at timestamp [not null]
+  create_claimed_at timestamp [note: 'Durable exclusive claim recorded before the create-link provider request']
+  paid_at timestamp
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (provider, payment_link_id) [unique]
+    (order_id, status)
+    (status, expires_at)
+    payment_link_id
+  }
+}
+
+Table payment_webhook_events {
+  id bigint [pk, increment]
+  provider varchar(30) [not null, default: 'payos']
+  provider_event_key varchar(191) [not null, note: 'PayOS transaction reference; unique per provider']
+  payload_sha256 char(64) [not null]
+  payos_order_code bigint [not null]
+  signature_valid tinyint(1) [not null]
+  status varchar(30) [not null, note: 'Provider event status, including late success for reconciliation']
+  payload json [not null]
+  processed_at timestamp
+  created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+
+  indexes {
+    (provider, provider_event_key) [unique]
+    payos_order_code
+    status
+    created_at
+  }
+}
+
+Table payment_reconciliation_queue {
+  id bigint [pk, increment]
+  payment_id bigint [not null, unique]
+  status varchar(30) [not null, default: 'open', note: 'open, closed_unpaid, settled, or late_paid follow-up']
+  queued_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
+  resolved_by_user_id bigint
+  evidence_source varchar(30) [note: 'payos_dashboard or payos_support']
+  evidence_reference varchar(191) [note: 'External reconciliation evidence reference provided by staff']
+  provider_lookup_result varchar(30) [note: 'Fresh gateway lookup classification; HTTP 404 is explicitly not a signed provider response']
+  staff_note varchar(500) [note: 'Staff attestation context; omitted from customer projections']
+  resolved_at timestamp
+  late_paid_at timestamp
+
+  indexes {
+    (status, queued_at, id)
+  }
+}
+
 // ==========================================
 // 5. AFTER-SALES: RETURNS & REVIEWS
 // ==========================================
@@ -431,6 +502,9 @@ Ref: order_items.order_id > orders.id
 Ref: order_items.variant_id > product_variants.id
 Ref: order_status_histories.order_id > orders.id
 Ref: order_status_histories.changed_by_user_id > users.id
+Ref: payments.order_id > orders.id
+Ref: payment_reconciliation_queue.payment_id > payments.id
+Ref: payment_reconciliation_queue.resolved_by_user_id > users.id
 
 Ref: return_requests.order_id > orders.id
 Ref: return_requests.processed_by_user_id > users.id
@@ -476,6 +550,8 @@ TableGroup orders_and_fulfillment {
   orders
   order_items
   order_status_histories
+  payments
+  payment_webhook_events
 }
 
 TableGroup after_sales {

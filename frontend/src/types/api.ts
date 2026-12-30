@@ -160,7 +160,7 @@ export type CheckoutPreview = {
   discount_amount: string;
   shipping_fee: string;
   total_amount: string;
-  payment_method: "cod";
+  payment_method: "cod" | "payos";
   quote_token: string;
 };
 
@@ -171,10 +171,10 @@ export type CustomerOrderSummary = {
   payment_status: string;
   total_amount: string;
   created_at: string;
+  payment_method: "cod" | "payos";
 };
 
 export type CustomerOrder = CustomerOrderSummary & {
-  payment_method: "cod";
   recipient_name: string;
   recipient_phone: string;
   shipping_address: string;
@@ -198,4 +198,35 @@ export type CustomerOrder = CustomerOrderSummary & {
     note: string | null;
     created_at: string;
   }>;
+};
+
+export type PaymentAttempt = {
+  id: ApiId;
+  reference: string;
+  amount: string;
+  status: string;
+  expires_at: string | null;
+  checkout_url: string | null;
+  qr_code: string | null;
+  created_at: string;
+};
+
+export type PaymentEvent = {
+  id: ApiId;
+  event_type?: string;
+  provider_transaction_id: string | null;
+  amount: string | null;
+  event_status: string;
+  source?: "webhook" | "provider_reconciliation" | string;
+  created_at: string;
+};
+
+export type OrderPayment = {
+  order_id: ApiId;
+  order_status: string;
+  payment_method: "cod" | "payos";
+  payment_status: string;
+  attempts: PaymentAttempt[];
+  events: PaymentEvent[];
+  reconciliation?: { status: string; queued_at: string; resolved_at: string | null; late_paid_at?: string | null } | null;
 };

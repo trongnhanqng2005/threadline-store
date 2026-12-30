@@ -141,6 +141,7 @@ test("admin cancellation approval is confirmed and returns to the query-preservi
   await page.getByLabel("Lý do hủy").fill("Không còn nhu cầu");
   await page.getByRole("button", { name: "Gửi yêu cầu hủy" }).click();
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?logged_out=1(?:&server_unconfirmed=1)?$/);
   await signIn(page, "admin@threadline.local", "ThreadlineDemo!2026");
   await page.goto("/admin/orders?order_status=cancel_requested&payment_status=unpaid&page=1");
   await page.getByRole("link", { name: /^ORD-/ }).first().click();

@@ -40,6 +40,9 @@ jobs:
       DB_USERNAME: root
       DB_PASSWORD: ci-root-password
       MYSQL_PWD: ci-root-password
+      APP_ENV: test
+      PAYOS_DRIVER: mock
+      PAYOS_CHECKSUM_KEY: threadline-test-payos-checksum
       HEALTH_TEST_BASE_URL: http://127.0.0.1:18082
       COMPOSER_HOME: ${{ github.workspace }}/.artifacts/composer-home
       COMPOSER_CACHE_DIR: ${{ github.workspace }}/.artifacts/composer-cache
@@ -95,6 +98,14 @@ jobs:
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/001_init_schema.sql
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/002_seed_demo_data.sql
           mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/003_cart_sync_receipts.sql
+          mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" "$DB_DATABASE" < database/migrations/004_payos_payments.sql
+
+      - name: Verify test database and PayOS schema
+        run: |
+          actual_database="$(mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --batch --skip-column-names "$DB_DATABASE" -e 'SELECT DATABASE()')"
+          test "$actual_database" = "$DB_DATABASE"
+          payment_tables="$(mysql --protocol=TCP --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" --batch --skip-column-names "$DB_DATABASE" -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name IN ('payments','payment_webhook_events','payment_reconciliation_queue')")"
+          test "$payment_tables" = 3
 
       - name: Start guarded test API
         run: |
@@ -130,7 +141,7 @@ jobs:
         run: npm --prefix frontend run build
 
       - name: Run Playwright Chromium E2E
-        run: npm --prefix frontend run test:e2e
+        run: npm --prefix frontend run test:e2e -- --workers=2
 
       - name: Stop guarded test API
         if: always()

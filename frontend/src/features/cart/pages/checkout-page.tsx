@@ -9,7 +9,8 @@ import type { CheckoutPreview } from "@/types/api";
 function checkoutError(error: unknown) {
   if (error instanceof ApiError && error.code === "OUT_OF_STOCK") return "Một sản phẩm đã hết hoặc không còn đủ số lượng. Hãy cập nhật giỏ hàng.";
   if (error instanceof ApiError && error.code === "ADDRESS_NOT_FOUND") return "Địa chỉ nhận hàng không còn khả dụng. Hãy chọn địa chỉ khác.";
-  if (error instanceof ApiError && error.status >= 500) return "Cửa hàng đang gặp sự cố. Đơn hàng chưa được tạo.";
+  if (error instanceof ApiError && error.status === 503) return "Cổng thanh toán tạm thời chưa sẵn sàng. Vui lòng thử lại.";
+  if (error instanceof ApiError && error.status >= 500) return "Cửa hàng đang gặp sự cố. Vui lòng thử lại.";
   return "Không thể hoàn tất thanh toán. Vui lòng kiểm tra giỏ hàng và thử lại.";
 }
 
@@ -27,6 +28,7 @@ export function CheckoutPage() {
   });
   const addresses = addressesQuery.data?.data ?? [];
   const [addressId, setAddressId] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "payos">("cod");
   const [preview, setPreview] = useState<CheckoutPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -79,10 +81,14 @@ export function CheckoutPage() {
       const order = await createOrder({
         address_id: addressId,
         quote_token: preview.quote_token,
+        payment_method: paymentMethod,
         ...(customerNote.trim() ? { customer_note: customerNote.trim() } : {}),
       });
       await queryClient.invalidateQueries({ queryKey: ["customer-cart"] });
-      window.location.assign(`/account/orders/${encodeURIComponent(String(order.id))}`);
+      const destination = paymentMethod === "payos" && order.payment
+        ? `/account/orders/${encodeURIComponent(String(order.id))}/payment`
+        : `/account/orders/${encodeURIComponent(String(order.id))}`;
+      window.location.assign(destination);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409 && error.code === "CHECKOUT_CHANGED") {
         setNotice("Giỏ hàng hoặc phí vận chuyển đã thay đổi. Hãy kiểm tra tổng tiền mới rồi xác nhận lại.");
@@ -112,7 +118,7 @@ export function CheckoutPage() {
       <div className="py-9 sm:py-12">
         <header className="mb-8">
           <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">THANH TOÁN</p>
-          <h1 className="mt-2 font-display text-3xl leading-tight sm:text-4xl">Xác nhận đơn COD</h1>
+          <h1 className="mt-2 font-display text-3xl leading-tight sm:text-4xl">Xác nhận đơn hàng</h1>
           <a href="/cart" className="mt-3 inline-flex min-h-11 items-center text-sm underline underline-offset-4">Quay lại giỏ hàng</a>
         </header>
 
@@ -154,9 +160,13 @@ export function CheckoutPage() {
 
               <fieldset className="mt-8 border-y border-border-subtle py-5">
                 <legend className="text-lg font-semibold">Phương thức thanh toán</legend>
-                <label className="mt-3 flex min-h-11 items-center gap-3 text-sm">
-                  <input type="radio" checked readOnly className="size-5 accent-[var(--color-ink-900)]" />
-                  Thanh toán khi nhận hàng (COD)
+                <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                  <input type="radio" name="payment-method" value="cod" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} className="size-5 accent-[var(--color-ink-900)]" />
+                  <span>Thanh toán khi nhận hàng (COD)</span>
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+                  <input type="radio" name="payment-method" value="payos" checked={paymentMethod === "payos"} onChange={() => setPaymentMethod("payos")} className="size-5 accent-[var(--color-ink-900)]" />
+                  <span>Thanh toán trực tuyến qua PayOS</span>
                 </label>
               </fieldset>
 
@@ -179,8 +189,8 @@ export function CheckoutPage() {
               ) : null}
               {notice ? <p ref={quoteNoticeRef} role="status" tabIndex={-1} className="mt-4 border border-input px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">{notice}</p> : null}
               {submitError ? <p role="alert" className="mt-4 text-sm text-destructive">{submitError}</p> : null}
-              <button type="button" disabled={!preview || isBusy || !cartQuery.data?.items.length} onClick={() => void submitOrder()} className="mt-6 inline-flex min-h-12 w-full items-center justify-center bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-[var(--color-ink-600)] disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground">
-                {pending ? "Đang tạo đơn…" : "Đặt hàng"}
+              <button type="button" disabled={!preview || isBusy || !cartQuery.data?.items.length} onClick={() => void submitOrder()} className="mt-6 inline-flex min-h-12 w-full items-center justify-center bg-primary px-5 text-sm font-semibold text-primary-foreground transition-[transform,background-color,opacity] duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--color-ink-600)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:bg-secondary disabled:text-muted-foreground">
+                {pending ? "Đang tạo đơn…" : paymentMethod === "payos" ? "Tiếp tục thanh toán" : "Đặt hàng"}
               </button>
               <p className="mt-3 text-center text-xs text-muted-foreground">Giá và tồn kho được xác nhận lại khi đặt hàng.</p>
             </aside>

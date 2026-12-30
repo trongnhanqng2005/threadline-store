@@ -31,6 +31,12 @@ use App\Modules\Admin\Repository\AdminCatalogRepository;
 use App\Modules\Admin\Repository\AdminOrderRepository;
 use App\Modules\Admin\Service\AdminCatalogService;
 use App\Modules\Admin\Service\AdminOrderService;
+use App\Modules\Payment\Controller\PaymentController;
+use App\Modules\Payment\Repository\PaymentRepository;
+use App\Modules\Payment\Service\PaymentService;
+use App\Payment\Gateway\MockPaymentGateway;
+use App\Payment\Gateway\PayosClient;
+use App\Payment\Gateway\PayosWebhookVerifier;
 use Dotenv\Dotenv;
 
 $root = dirname(__DIR__);
@@ -74,7 +80,8 @@ if (str_starts_with(explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0], '/upload
 }
 
 $app = require $root . '/config/app.php';
-$database = new Database(require $root . '/config/database.php');
+$databaseConfig = require $root . '/config/database.php';
+$database = new Database($databaseConfig);
 $router = new Router();
 $router->get('/api/v1/health', static function () use ($database): JsonResponse {
     header('Cache-Control: no-store');
@@ -95,8 +102,37 @@ $authMiddleware = new AuthMiddleware($tokenService, $authRepository, new RoleMid
 $checkoutRepository = new CheckoutRepository($database->connection());
 $cartController = new CartController(new CartService($checkoutRepository));
 $checkoutSecret = getenv('JWT_SECRET') ?: ($_ENV['JWT_SECRET'] ?? $_SERVER['JWT_SECRET'] ?? '');
-$checkoutService = new CheckoutService($checkoutRepository, $checkoutSecret);
+$paymentDriver = getenv('PAYOS_DRIVER') ?: ($_ENV['PAYOS_DRIVER'] ?? $_SERVER['PAYOS_DRIVER'] ?? '');
+$paymentService = null;
+if ($paymentDriver === 'payos') {
+    $clientId = getenv('PAYOS_CLIENT_ID') ?: ($_ENV['PAYOS_CLIENT_ID'] ?? $_SERVER['PAYOS_CLIENT_ID'] ?? '');
+    $apiKey = getenv('PAYOS_API_KEY') ?: ($_ENV['PAYOS_API_KEY'] ?? $_SERVER['PAYOS_API_KEY'] ?? '');
+    $checksumKey = getenv('PAYOS_CHECKSUM_KEY') ?: ($_ENV['PAYOS_CHECKSUM_KEY'] ?? $_SERVER['PAYOS_CHECKSUM_KEY'] ?? '');
+    $gateway = new PayosClient($clientId, $apiKey, $checksumKey);
+    $verifier = new PayosWebhookVerifier($checksumKey);
+} elseif ($paymentDriver === 'mock') {
+    $isTestRuntime = (getenv('APP_ENV') ?: ($_ENV['APP_ENV'] ?? $_SERVER['APP_ENV'] ?? '')) === 'test'
+        && $databaseConfig['host'] === '127.0.0.1'
+        && (string) $databaseConfig['port'] === '3306'
+        && $databaseConfig['name'] === 'threadline_store_test';
+    if (!$isTestRuntime) {
+        throw new RuntimeException('Mock payment gateway is only available in the guarded test runtime.');
+    }
+    $checksumKey = getenv('PAYOS_CHECKSUM_KEY') ?: ($_ENV['PAYOS_CHECKSUM_KEY'] ?? $_SERVER['PAYOS_CHECKSUM_KEY'] ?? '');
+    $gateway = new MockPaymentGateway();
+    $verifier = new PayosWebhookVerifier($checksumKey);
+} elseif ($paymentDriver !== '') {
+    throw new RuntimeException('Unsupported payment gateway driver.');
+}
+if ($paymentDriver !== '') {
+    $returnUrl = getenv('PAYOS_RETURN_URL') ?: ($_ENV['PAYOS_RETURN_URL'] ?? $_SERVER['PAYOS_RETURN_URL'] ?? '');
+    $cancelUrl = getenv('PAYOS_CANCEL_URL') ?: ($_ENV['PAYOS_CANCEL_URL'] ?? $_SERVER['PAYOS_CANCEL_URL'] ?? '');
+    $expiryMinutes = (int) (getenv('PAYOS_EXPIRE_MINUTES') ?: ($_ENV['PAYOS_EXPIRE_MINUTES'] ?? $_SERVER['PAYOS_EXPIRE_MINUTES'] ?? '15'));
+    $paymentService = new PaymentService(new PaymentRepository($database->connection()), $gateway, $verifier, $returnUrl, $cancelUrl, $expiryMinutes);
+}
+$checkoutService = new CheckoutService($checkoutRepository, $checkoutSecret, $paymentService);
 $checkoutController = new CheckoutController($checkoutService);
+$paymentController = $paymentService === null ? null : new PaymentController($paymentService);
 $adminOrderController = new AdminOrderController(new AdminOrderService(new AdminOrderRepository($database->connection())));
 $adminCatalogController = new AdminCatalogController(new AdminCatalogService(new AdminCatalogRepository($database->connection())));
 
@@ -189,6 +225,26 @@ $router->post('/api/v1/orders', static fn (Request $request): JsonResponse => $a
     ['customer'],
     static fn (array $user): JsonResponse => $checkoutController->createOrder($user, $request),
 ));
+$router->post('/api/v1/payments/payos/webhook', static function (Request $request) use ($paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $paymentController->webhook($request);
+});
+$router->get('/api/v1/me/orders/{order_id}/payment', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['customer'], static fn (array $user): JsonResponse => $paymentController->get($user, $params));
+});
+$router->post('/api/v1/me/orders/{order_id}/payment/check', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['customer'], static fn (array $user): JsonResponse => $paymentController->check($user, $params));
+});
+$router->post('/api/v1/me/orders/{order_id}/payment/retry', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['customer'], static fn (array $user): JsonResponse => $paymentController->retry($user, $params));
+});
+$router->post('/api/v1/me/orders/{order_id}/payment/cancel', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['customer'], static fn (array $user): JsonResponse => $paymentController->cancel($user, $params));
+});
 $router->get('/api/v1/me/orders', static fn (Request $request): JsonResponse => $authMiddleware->handle(
     $request,
     ['customer'],
@@ -215,6 +271,22 @@ $router->get('/api/v1/admin/orders', static fn (Request $request): JsonResponse 
 $router->get('/api/v1/admin/orders/{order_id}', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
     $request, ['staff', 'admin'], static fn (array $user): JsonResponse => $adminOrderController->detail($user, $params),
 ));
+$router->get('/api/v1/admin/orders/{order_id}/payments', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (): JsonResponse => $paymentController->staffHistory($params));
+});
+$router->get('/api/v1/admin/payments/reconciliation', static function (Request $request) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (): JsonResponse => $paymentController->reconciliationQueue($request));
+});
+$router->post('/api/v1/admin/orders/{order_id}/payments/reconciliation/resolve', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (array $user): JsonResponse => $paymentController->resolveReconciliation($user, $request, $params));
+});
+$router->post('/api/v1/admin/orders/{order_id}/payments/reconciliation/check', static function (Request $request, array $params) use ($authMiddleware, $paymentController): JsonResponse {
+    if ($paymentController === null) throw new \App\Core\Exception\ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+    return $authMiddleware->handle($request, ['staff', 'admin'], static fn (): JsonResponse => $paymentController->checkReconciliation($params));
+});
 $router->patch('/api/v1/admin/orders/{order_id}/status', static fn (Request $request, array $params): JsonResponse => $authMiddleware->handle(
     $request, ['staff', 'admin'], static fn (array $user): JsonResponse => $adminOrderController->status($user, $request, $params),
 ));

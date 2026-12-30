@@ -1,8 +1,8 @@
-# Data Dictionary — schema V1.1
+# Data Dictionary — schema V1.2
 
 **Nguồn chuẩn duy nhất:** [`database/schema.dbml`](../../database/schema.dbml). Các field, kiểu, nullable, default, keys/indexes, enum và quan hệ dưới đây được trích từ file này. MySQL type được giữ đúng như DBML.
 
-**Phạm vi:** 21 bảng, 9 enum, 170 cột.
+**Phạm vi:** 23 bảng, 10 enum, 193 cột.
 
 ## Enum
 
@@ -12,8 +12,9 @@
 | `product_status_enum` | `draft`, `active`, `inactive` |
 | `discount_type_enum` | `fixed`, `percent` |
 | `order_status_enum` | `pending`, `preparing`, `cancel_requested`, `shipping`, `delivered`, `cancelled` |
-| `payment_method_enum` | `cod` |
+| `payment_method_enum` | `cod`, `payos` |
 | `payment_status_enum` | `unpaid`, `paid` |
+| `payment_attempt_status_enum` | `pending`, `paid`, `cancelled`, `expired`, `failed` |
 | `return_type_enum` | `exchange`, `refund` |
 | `return_status_enum` | `pending`, `approved`, `rejected`, `completed` |
 | `review_status_enum` | `visible`, `hidden` |
@@ -25,7 +26,7 @@
 | `auth_and_users` | `roles`, `users`, `password_resets`, `user_addresses` |
 | `catalog_and_inventory` | `categories`, `products`, `colors`, `sizes`, `product_variants`, `product_images` |
 | `cart_and_promotions` | `carts`, `cart_items`, `coupons` |
-| `orders_and_fulfillment` | `orders`, `order_items`, `order_status_histories` |
+| `orders_and_fulfillment` | `orders`, `order_items`, `order_status_histories`, `payments`, `payment_webhook_events` |
 | `after_sales` | `return_requests`, `return_request_items`, `return_request_images`, `reviews` |
 | `system_config` | `store_settings` |
 
@@ -228,7 +229,7 @@
 | `subtotal_amount` | `decimal(12,2)` | No | — | — | — |
 | `discount_amount` | `decimal(12,2)` | No | 0 | — | — |
 | `shipping_fee` | `decimal(12,2)` | No | 0 | — | Snapshot phi ship co dinh luc dat |
-| `total_amount` | `decimal(12,2)` | No | — | — | Tong tien thu ho COD tai thoi diem dat |
+| `total_amount` | `decimal(12,2)` | No | — | — | Tổng tiền đơn tại thời điểm đặt; COD hoặc PayOS |
 | `order_status` | `order_status_enum` | No | 'pending' | INDEX order_status | — |
 | `payment_method` | `payment_method_enum` | No | 'cod' | — | — |
 | `payment_status` | `payment_status_enum` | No | 'unpaid' | INDEX payment_status | — |
@@ -240,6 +241,43 @@
 | `updated_at` | `timestamp` | No | `CURRENT_TIMESTAMP` | — | — |
 
 **Indexes trong DBML:** `user_id`; `coupon_id`; `order_status`; `payment_status`; `created_at`
+
+## `payments`
+
+| Cột | Kiểu MySQL | Nullable | Mặc định | Ràng buộc/Index | Ghi chú nghiệp vụ |
+|---|---|---:|---|---|---|
+| `id` | `bigint` | No | — | PK, AUTO_INCREMENT | — |
+| `order_id` | `bigint` | No | — | FK → `orders.id` | Đơn sở hữu attempt |
+| `provider` | `varchar(30)` | No | 'payos' | — | Provider của attempt |
+| `payos_order_code` | `bigint` | No | — | UNIQUE, CHECK > 0 | Mã attempt duy nhất gửi cho PayOS |
+| `payment_link_id` | `varchar(64)` | Yes | — | UNIQUE cùng provider; INDEX | Mã payment link |
+| `checkout_url` | `varchar(500)` | Yes | — | — | URL mở checkout |
+| `qr_code` | `text` | Yes | — | — | Payload QR của provider |
+| `amount` | `decimal(12,2)` | No | — | — | Snapshot tổng tiền đơn bằng VND |
+| `status` | `payment_attempt_status_enum` | No | 'pending' | INDEX cùng order_id và expires_at | Trạng thái attempt |
+| `expires_at` | `timestamp` | No | — | — | Hạn payment link |
+| `paid_at` | `timestamp` | Yes | — | — | Thời điểm settlement |
+| `created_at` | `timestamp` | No | `CURRENT_TIMESTAMP` | — | — |
+| `updated_at` | `timestamp` | No | `CURRENT_TIMESTAMP` | — | Tự cập nhật khi row đổi |
+
+**Indexes trong DBML:** unique `payos_order_code`; unique `(provider, payment_link_id)`; `(order_id, status)`; `(status, expires_at)`; `payment_link_id`.
+
+## `payment_webhook_events`
+
+| Cột | Kiểu MySQL | Nullable | Mặc định | Ràng buộc/Index | Ghi chú nghiệp vụ |
+|---|---|---:|---|---|---|
+| `id` | `bigint` | No | — | PK, AUTO_INCREMENT | — |
+| `provider` | `varchar(30)` | No | 'payos' | UNIQUE cùng provider_event_key | Provider nguồn |
+| `provider_event_key` | `varchar(191)` | No | — | UNIQUE cùng provider | PayOS transaction reference dùng idempotency |
+| `payload_sha256` | `char(64)` | No | — | — | Hash payload nhận được |
+| `payos_order_code` | `bigint` | No | — | INDEX | Mã attempt liên quan; không có FK |
+| `signature_valid` | `tinyint(1)` | No | — | — | Kết quả xác minh chữ ký |
+| `status` | `varchar(30)` | No | — | INDEX | Trạng thái event, gồm late success |
+| `payload` | `json` | No | — | — | Payload provider để đối soát |
+| `processed_at` | `timestamp` | Yes | — | — | Thời điểm xử lý |
+| `created_at` | `timestamp` | No | `CURRENT_TIMESTAMP` | INDEX | — |
+
+**Indexes trong DBML:** unique `(provider, provider_event_key)`; `payos_order_code`; `status`; `created_at`.
 
 ## `order_items`
 
