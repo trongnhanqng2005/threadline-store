@@ -12,7 +12,7 @@ import { CartPage } from "@/features/cart/pages/cart-page";
 import { CheckoutPage } from "@/features/cart/pages/checkout-page";
 import { OrdersPage } from "@/features/cart/pages/orders-page";
 import { OrderDetailPage } from "@/features/cart/pages/order-detail-page";
-import { AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage, AdminProductsPlaceholder } from "@/features/admin/admin-pages";
+import { AdminCategoriesPage, AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage } from "@/features/admin/admin-pages";
 
 function AdminRootRedirect() {
   useEffect(() => {
@@ -53,7 +53,7 @@ export function App() {
     try { productId = decodeURIComponent(productId); } catch { /* Editor renders the normal not-found state. */ }
     return <ProtectedRoute staffOnly><AdminProductEditorRoute productId={productId} /></ProtectedRoute>;
   }
-  if (path === "/admin/categories") return <ProtectedRoute staffOnly><AdminProductsPlaceholder title="Danh mục" /></ProtectedRoute>;
+  if (path === "/admin/categories") return <ProtectedRoute staffOnly><AdminCategoriesPage /></ProtectedRoute>;
   if (path.startsWith("/account/orders/")) {
     let orderId = path.slice("/account/orders/".length);
     try {

@@ -45,3 +45,9 @@ The `ui-ux-pro-max` aggregate search returned a trust/corporate pattern, navy/gr
 - CLI UX query `accessible role status profile authorization` returned native button/state semantics, submission feedback, and accessible names. The profile role is therefore visible text, and save/error state remains text announced through status/alert semantics.
 - CLI React query `React auth redirect role state` supports keeping role in the existing app-wide auth context while displaying it in the profile.
 - Acceptance: role text matches the authenticated role; staff/admin can save their own profile; address/order links are absent for staff/admin; focus and field errors retain the form behavior above.
+
+## Storefront access to administration
+
+- In the shared storefront header and account sidebar, show “Trang quản trị” only after auth context resolves to role `admin` or `staff`; link directly to `/admin/orders`. Guests, locked users and customers do not see it. The backend remains the authorization boundary.
+- In the account sidebar, keep the link with the existing account navigation and visible keyboard focus; at narrow widths it wraps without horizontal overflow. In the storefront header, place the labeled link in the account/navigation area at desktop and in the mobile category disclosure. Do not add a second role lookup or API call.
+- Acceptance: inspect resolved guest/customer/staff/admin states and loading state; verify visibility and destination, keyboard focus, mobile layout at 375px and desktop at 1440/1100px. Existing account routes and customer-only links retain their behavior.

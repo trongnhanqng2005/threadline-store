@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { ApiError, requestApi, requestApiWithMeta } from "@/lib/api-client";
 import { useAuth } from "@/features/auth/auth-context";
 import { formatVnd } from "@/lib/formatters";
+import { ClipboardList, ExternalLink, Layers3, Package2 } from "lucide-react";
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 type Meta = { page: number; limit: number; total: number; total_pages: number };
 type Category = { id: string | number; parent_id: string | number | null; name: string; slug: string; sort_order: number; is_active: boolean };
+type CategoryPage = { data: Category[]; meta: Record<string, unknown> };
 type Product = { id: string; category_id: string | number; name: string; slug: string; status: "draft" | "active" | "inactive" };
 type Color = { id: string | number; name: string; hex_code: string };
 type Size = { id: string | number; name: string; sort_order: number };
@@ -23,6 +27,28 @@ type OrderDetail = Order & {
 const inputClass = "min-h-11 w-full border border-input-border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 const buttonClass = "inline-flex min-h-11 items-center justify-center border border-input-border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60";
 const primaryClass = `${buttonClass} border-primary bg-primary text-primary-foreground`;
+const statusBadgeClass = "inline-flex min-h-7 items-center border border-input-border bg-muted px-2 py-1 text-xs font-medium";
+
+async function loadAllAdminCategories(signal?: AbortSignal, firstPage?: CategoryPage) {
+  const first = firstPage ?? await requestApiWithMeta<Category[]>("/admin/categories?page=1&limit=100", { signal });
+  const totalPages = Number(first.meta.total_pages ?? 1);
+  const remaining = await Promise.all(
+    Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+      requestApiWithMeta<Category[]>(`/admin/categories?page=${index + 2}&limit=100`, { signal }),
+    ),
+  );
+  return [first, ...remaining].flatMap(result => result.data);
+}
+
+function StatusBadge({ children }: { children: ReactNode }) {
+  return <span data-slot="status-badge" className={statusBadgeClass}>{children}</span>;
+}
+
+const productStatusLabels: Record<Product["status"], string> = {
+  draft: "Bản nháp",
+  active: "Đang hoạt động",
+  inactive: "Đã vô hiệu hóa",
+};
 
 function explain(error: unknown) {
   if (error instanceof ApiError) {
@@ -70,21 +96,25 @@ function AdminShell({ children, current }: { children: ReactNode; current: strin
     return <main className="mx-auto max-w-3xl px-5 py-20"><h1 className="font-display text-3xl">Không có quyền truy cập</h1><p className="mt-3">Khu vực này chỉ dành cho nhân viên và quản trị viên.</p><a className="mt-6 inline-flex min-h-11 items-center underline" href="/">Về cửa hàng</a></main>;
   }
   const links = [["products", "/admin/products", "Sản phẩm"], ["categories", "/admin/categories", "Danh mục"], ["orders", "/admin/orders", "Đơn hàng"]];
-  return <div className="min-h-screen bg-background text-foreground md:flex">
-    <div className="flex min-h-16 items-center justify-between px-5 md:hidden">
-      <a className="font-display text-xl" href="/admin/orders">THREADLINE / ADMIN</a>
+  return <div className="min-h-screen bg-muted text-foreground md:flex">
+    <div className="flex min-h-16 items-center justify-between border-b border-border bg-background px-5 md:hidden">
+      <a className="inline-flex min-h-11 items-center font-sans text-xl font-semibold tracking-tight" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
       <button ref={trigger} type="button" className={buttonClass} aria-expanded={open} aria-controls="admin-nav" onClick={() => setOpen(value => !value)}>
         {open ? "Đóng menu quản trị" : "Mở menu quản trị"}
       </button>
     </div>
-    <nav id="admin-nav" aria-label="Điều hướng quản trị" className={`${open ? "block" : "hidden"} border-b border-border px-5 pb-4 md:block md:min-h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r md:px-6 md:py-8`}>
-      <a className="hidden font-display text-xl md:inline-flex" href="/admin/orders">THREADLINE / ADMIN</a>
+    <nav id="admin-nav" aria-label="Điều hướng quản trị" className={`${open ? "block" : "hidden"} border-b border-border bg-background px-5 pb-4 md:sticky md:top-0 md:block md:h-screen md:min-h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r md:px-6 md:py-8`}>
+      <a className="hidden min-h-11 items-center font-sans text-xl font-semibold tracking-tight md:inline-flex" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
       <div className="mt-2 grid gap-2 md:mt-8">
-        {links.map(([key, href, label]) => <a key={key} href={href} aria-current={current === key ? "page" : undefined} onClick={() => close()} className={`inline-flex min-h-11 items-center px-2 underline-offset-4 hover:underline ${current === key ? "font-semibold underline" : ""}`}>{label}</a>)}
+        {links.map(([key, href, label]) => {
+          const Icon = key === "products" ? Package2 : key === "categories" ? Layers3 : ClipboardList;
+          return <a key={key} href={href} aria-current={current === key ? "page" : undefined} onClick={() => close()} className={`inline-flex min-h-11 items-center gap-3 border-l-2 px-3 text-sm underline-offset-4 hover:underline ${current === key ? "border-foreground bg-muted font-semibold" : "border-transparent"}`}><Icon aria-hidden="true" className="size-4" />{label}</a>;
+        })}
+        <a href="/" onClick={() => close()} className="inline-flex min-h-11 items-center gap-3 border-t border-border px-3 pt-2 text-sm underline-offset-4 hover:underline"><ExternalLink aria-hidden="true" className="size-4" />Xem cửa hàng</a>
         <button className="min-h-11 px-2 text-left underline" onClick={() => void logout()}>Đăng xuất</button>
       </div>
     </nav>
-    <main className="min-w-0 flex-1 px-5 py-8 sm:px-8 lg:px-12">{children}</main>
+    <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-12"><div className="mx-auto max-w-[1440px] border border-border bg-background p-4 sm:p-6 lg:p-8">{children}</div></main>
   </div>;
 }
 
@@ -116,46 +146,39 @@ function Pagination({ meta, change }: { meta: Meta; change: (page: number) => vo
 function FilterDialog({ title, open, onOpen, onClose, children, reset, apply, count }: {
   title: string; open: boolean; onOpen: () => void; onClose: () => void; children: ReactNode; reset: () => void; apply: () => void; count: number;
 }) {
-  const dialog = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    if (!open) {
-      if (active) requestAnimationFrame(() => trigger.current?.focus());
-      setActive(false);
-      return;
-    }
-    setActive(true);
-    const first = dialog.current?.querySelector<HTMLElement>("input,select,button");
-    first?.focus();
-    const keydown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { event.stopPropagation(); onClose(); }
-      if (event.key !== "Tab" || !dialog.current) return;
-      const focusable = [...dialog.current.querySelectorAll<HTMLElement>("button,input,select,[tabindex]:not([tabindex='-1'])")].filter(el => !el.hasAttribute("disabled"));
-      if (!focusable.length) return;
-      const firstItem = focusable[0], lastItem = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === firstItem) { event.preventDefault(); lastItem.focus(); }
-      else if (!event.shiftKey && document.activeElement === lastItem) { event.preventDefault(); firstItem.focus(); }
-    };
-    document.addEventListener("keydown", keydown);
-    return () => document.removeEventListener("keydown", keydown);
-  }, [open, active, onClose]);
-  return <>
-    <button ref={trigger} type="button" className={`${buttonClass} md:hidden`} aria-expanded={open} aria-controls="admin-filter-dialog" onClick={onOpen}>
-      {title} · {count}
-    </button>
-    {open && <div className="fixed inset-0 z-50 bg-black/40 p-4 md:hidden" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div ref={dialog} id="admin-filter-dialog" role="dialog" aria-modal="true" aria-labelledby="filter-dialog-title" className="mx-auto mt-8 max-h-[85vh] max-w-lg overflow-auto border border-input-border bg-background p-5">
-        <h2 id="filter-dialog-title" className="font-display text-2xl">{title}</h2>
-        <div className="mt-5 grid gap-4">{children}</div>
-        <div className="mt-6 flex flex-wrap gap-2"><button type="button" className={buttonClass} onClick={reset}>Đặt lại</button><button type="button" className={primaryClass} onClick={apply}>Áp dụng</button><button type="button" className={buttonClass} onClick={onClose}>Đóng</button></div>
-      </div>
-    </div>}
-  </>;
+  return <Dialog open={open} onOpenChange={nextOpen => nextOpen ? onOpen() : onClose()}>
+    <DialogTrigger asChild>
+      <button type="button" className={`${buttonClass} md:hidden`} aria-expanded={open}>{title} · {count}</button>
+    </DialogTrigger>
+    <DialogContent showCloseButton={false} className="md:hidden">
+      <DialogHeader><DialogTitle className="font-display text-2xl">{title}</DialogTitle></DialogHeader>
+      <div className="grid gap-4">{children}</div>
+      <DialogFooter>
+        <button type="button" className={buttonClass} onClick={reset}>Đặt lại</button>
+        <button type="button" className={primaryClass} onClick={apply}>Áp dụng</button>
+        <DialogClose asChild><button type="button" className={buttonClass}>Đóng</button></DialogClose>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>;
 }
 
 function LabelField({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1 text-sm"><span>{label}</span>{children}{error && <span className="text-destructive" role="alert">{error}</span>}</label>;
+}
+
+type SelectOption = { value: string; label: string };
+
+function AdminSelect({ label, value, onChange, options, placeholder, name, required = false, error }: {
+  label: string; value: string; onChange: (value: string) => void; options: SelectOption[]; placeholder: string; name?: string; required?: boolean; error?: string;
+}) {
+  return <LabelField label={label} error={error}><Select name={name} value={value} onValueChange={onChange} required={required}>
+    <SelectTrigger aria-label={label} className={`${inputClass} rounded-none shadow-none`}>
+      <SelectValue placeholder={placeholder} />
+    </SelectTrigger>
+    <SelectContent className="rounded-none border-input-border shadow-none">
+      {options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+    </SelectContent>
+  </Select></LabelField>;
 }
 
 function ProductFilters({ values, onChange }: { values: URLSearchParams; onChange: (next: URLSearchParams) => void }) {
@@ -163,12 +186,18 @@ function ProductFilters({ values, onChange }: { values: URLSearchParams; onChang
   const [categories, setCategories] = useState<Category[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(() => { setDraft({ q: values.get("q") ?? "", category_id: values.get("category_id") ?? "", status: values.get("status") ?? "" }); }, [values.toString()]);
-  useEffect(() => { void requestApiWithMeta<Category[]>("/admin/categories?page=1&limit=100").then(result => setCategories(result.data)).catch(() => undefined); }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadAllAdminCategories(controller.signal)
+      .then(result => { if (!controller.signal.aborted) setCategories(result); })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
   const count = Number(Boolean(values.get("q"))) + Number(Boolean(values.get("category_id"))) + Number(Boolean(values.get("status")));
   const controls = <>
     <LabelField label="Tìm tên hoặc slug"><input name="q" type="search" autoComplete="off" className={inputClass} value={draft.q} onChange={event => setDraft({ ...draft, q: event.target.value })} /></LabelField>
-    <LabelField label="Danh mục"><select name="category_id" className={inputClass} value={draft.category_id} onChange={event => setDraft({ ...draft, category_id: event.target.value })}><option value="">Tất cả danh mục</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></LabelField>
-    <LabelField label="Trạng thái"><select name="status" className={inputClass} value={draft.status} onChange={event => setDraft({ ...draft, status: event.target.value })}><option value="">Tất cả</option>{["draft", "active", "inactive"].map(status => <option key={status}>{status}</option>)}</select></LabelField>
+    <AdminSelect label="Danh mục" name="category_id" value={draft.category_id || "__all__"} onChange={value => setDraft({ ...draft, category_id: value === "__all__" ? "" : value })} placeholder="Tất cả danh mục" options={[{ value: "__all__", label: "Tất cả danh mục" }, ...categories.map(category => ({ value: String(category.id), label: category.name }))]} />
+    <AdminSelect label="Trạng thái" name="status" value={draft.status || "__all__"} onChange={value => setDraft({ ...draft, status: value === "__all__" ? "" : value })} placeholder="Tất cả" options={[{ value: "__all__", label: "Tất cả" }, ...Object.entries(productStatusLabels).map(([value, label]) => ({ value, label }))]} />
   </>;
   const apply = () => { const next = new URLSearchParams(); Object.entries(draft).forEach(([key, value]) => value && next.set(key, value.trim())); next.set("page", "1"); onChange(next); setOpen(false); };
   const reset = () => setDraft({ q: "", category_id: "", status: "" });
@@ -196,11 +225,13 @@ export function AdminProductsPage() {
   return <AdminShell current="products"><header><p className="text-sm text-muted-foreground">Quản trị / Catalog</p><h1 className="mt-2 font-display text-4xl">Sản phẩm</h1><div className="mt-4 flex flex-wrap gap-2"><a className={primaryClass} href="/admin/products/new">Thêm sản phẩm</a><a className={buttonClass} href="/admin/categories">Danh mục</a></div></header>
     <ProductFilters values={query} onChange={next => setUrl("/admin/products", next)} />
     {error ? <p role="alert" className="mt-5">{error} <button className="min-h-11 underline" onClick={() => void load()}>Thử lại</button></p> : null}
-    <div className="mt-4 min-h-72 divide-y divide-border" aria-busy={busy}>
-      {busy ? <p role="status" className="py-12">Đang tải sản phẩm…</p> : products.length ? products.map(product => <article key={product.id} className="grid gap-2 py-4 sm:grid-cols-[1fr_1fr_auto_auto] sm:items-center">
-        <div><a className="font-medium underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><p className="text-sm text-muted-foreground">{product.slug}</p></div>
-        <span>Danh mục ID: {product.category_id}</span><span>{product.status}</span><a className={`${buttonClass} w-fit`} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a>
-      </article>) : <div className="py-12"><p>{query.get("q") || query.get("category_id") || query.get("status") ? "Không có sản phẩm phù hợp." : "Chưa có sản phẩm."}</p>{(query.get("q") || query.get("category_id") || query.get("status")) && <button className="mt-3 min-h-11 underline" onClick={() => setUrl("/admin/products", new URLSearchParams())}>Xóa bộ lọc</button>}</div>}
+    <div className="mt-5 min-h-72 overflow-hidden border border-border bg-background" aria-busy={busy}>
+      {busy ? <p role="status" className="py-12 text-center">Đang tải sản phẩm…</p> : products.length ? <>
+        <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách sản phẩm</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Sản phẩm</th><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{products.map(product => <tr key={product.id}><th scope="row" className="px-4 py-3 font-medium"><a className="underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><span className="mt-1 block text-xs font-normal text-muted-foreground">{product.slug}</span></th><td className="px-4 py-3">Danh mục ID: {product.category_id}</td><td className="px-4 py-3"><StatusBadge>{productStatusLabels[product.status]}</StatusBadge></td><td className="px-4 py-3"><a className={buttonClass} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a></td></tr>)}</tbody></table>
+        <div className="divide-y divide-border md:hidden">{products.map(product => <article key={product.id} className="grid gap-2 p-4">
+          <div><a className="font-medium underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><p className="text-sm text-muted-foreground">{product.slug}</p></div><span>Danh mục ID: {product.category_id}</span><p className="flex items-center gap-2 text-sm">Trạng thái: <StatusBadge>{productStatusLabels[product.status]}</StatusBadge></p><a className={`${buttonClass} w-fit`} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a>
+        </article>)}</div>
+      </> : <div className="py-12 text-center"><p>{query.get("q") || query.get("category_id") || query.get("status") ? "Không có sản phẩm phù hợp." : "Chưa có sản phẩm."}</p>{(query.get("q") || query.get("category_id") || query.get("status")) && <button className="mt-3 min-h-11 underline" onClick={() => setUrl("/admin/products", new URLSearchParams())}>Xóa bộ lọc</button>}</div>}
     </div>
     <Pagination meta={meta} change={changePage} />
   </AdminShell>;
@@ -227,23 +258,29 @@ function ProductEditor({ id }: { id?: string }) {
   const [preview, setPreview] = useState("");
   const [uploadMessage, setUploadMessage] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setMessage("");
     try {
       const [categoryResult, colorResult, sizeResult] = await Promise.all([
-        requestApiWithMeta<Category[]>("/admin/categories?page=1&limit=100"),
-        requestApiWithMeta<Color[]>("/admin/colors?page=1&limit=100"),
-        requestApiWithMeta<Size[]>("/admin/sizes?page=1&limit=100"),
+        loadAllAdminCategories(signal),
+        requestApiWithMeta<Color[]>("/admin/colors?page=1&limit=100", { signal }),
+        requestApiWithMeta<Size[]>("/admin/sizes?page=1&limit=100", { signal }),
       ]);
-      setCategories(categoryResult.data); setColors(colorResult.data); setSizes(sizeResult.data);
+      if (signal?.aborted) return;
+      setCategories(categoryResult); setColors(colorResult.data); setSizes(sizeResult.data);
       if (editing) {
-        const product = await requestApi<ProductDetail>(`/admin/products/${encodeURIComponent(id!)}`);
+        const product = await requestApi<ProductDetail>(`/admin/products/${encodeURIComponent(id!)}`, { signal });
+        if (signal?.aborted) return;
         setValues({ category_id: String(product.category_id), name: product.name, slug: product.slug, description: product.description ?? "", status: product.status });
         setProductId(product.id); setVariants(product.variants); setImages(product.images);
       }
-    } catch (error) { setMessage(explain(error)); setNotFound(error instanceof ApiError && error.status === 404); }
+    } catch (error) { if (!signal?.aborted) { setMessage(explain(error)); setNotFound(error instanceof ApiError && error.status === 404); } }
   }, [editing, id]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const update = (key: keyof typeof values, value: string) => { setValues(current => ({ ...current, [key]: value })); setErrors(current => { const copy = { ...current }; delete copy[key]; return copy; }); };
   async function save(event: FormEvent) {
@@ -331,9 +368,9 @@ function ProductEditor({ id }: { id?: string }) {
       <h2 className="font-display text-2xl">Thông tin sản phẩm</h2>
       <LabelField label="Tên" error={errors.name}><input name="name" className={inputClass} required value={values.name} onChange={event => update("name", event.target.value)} /></LabelField>
       <LabelField label="Slug" error={errors.slug}><input name="slug" className={inputClass} required value={values.slug} onChange={event => update("slug", event.target.value)} /></LabelField>
-      <LabelField label="Danh mục" error={errors.category_id}><select name="category_id" required className={inputClass} value={values.category_id} onChange={event => update("category_id", event.target.value)}><option value="">Chọn danh mục</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></LabelField>
+      <AdminSelect label="Danh mục" name="category_id" value={values.category_id} onChange={value => update("category_id", value)} required error={errors.category_id} placeholder="Chọn danh mục" options={categories.map(category => ({ value: String(category.id), label: category.name }))} />
       <LabelField label="Mô tả"><textarea name="description" className={`${inputClass} min-h-28 py-2`} value={values.description} onChange={event => update("description", event.target.value)} /></LabelField>
-      <LabelField label="Trạng thái"><select name="status" className={inputClass} value={values.status} onChange={event => update("status", event.target.value)}>{["draft", "active", "inactive"].map(status => <option key={status}>{status}</option>)}</select></LabelField>
+      <AdminSelect label="Trạng thái" name="status" value={values.status} onChange={value => update("status", value)} placeholder="Chọn trạng thái" options={Object.entries(productStatusLabels).map(([value, label]) => ({ value, label }))} />
       <button disabled={busy} className={`${primaryClass} w-fit`}>{busy ? "Đang lưu…" : "Lưu sản phẩm"}</button>
     </form>
     {productId && <>
@@ -352,8 +389,8 @@ function ProductEditor({ id }: { id?: string }) {
         </div>)}</div>
         <form onSubmit={addVariant} className="mt-5 grid gap-3 border-t border-border pt-5 md:grid-cols-3">
           <h3 className="font-medium md:col-span-3">Thêm biến thể</h3>
-          <LabelField label="Màu" error={errors.color_id}><select name="new_variant.color_id" required className={inputClass} value={variantForm.color_id} onChange={event => setVariantForm({ ...variantForm, color_id: event.target.value })}><option value="">Chọn màu</option>{colors.map(color => <option key={color.id} value={color.id}>{color.name}</option>)}</select></LabelField>
-          <LabelField label="Kích cỡ" error={errors.size_id}><select name="new_variant.size_id" required className={inputClass} value={variantForm.size_id} onChange={event => setVariantForm({ ...variantForm, size_id: event.target.value })}><option value="">Chọn kích cỡ</option>{sizes.map(size => <option key={size.id} value={size.id}>{size.name}</option>)}</select></LabelField>
+          <AdminSelect label="Màu" name="new_variant.color_id" value={variantForm.color_id} onChange={value => setVariantForm({ ...variantForm, color_id: value })} required error={errors.color_id} placeholder="Chọn màu" options={colors.map(color => ({ value: String(color.id), label: color.name }))} />
+          <AdminSelect label="Kích cỡ" name="new_variant.size_id" value={variantForm.size_id} onChange={value => setVariantForm({ ...variantForm, size_id: value })} required error={errors.size_id} placeholder="Chọn kích cỡ" options={sizes.map(size => ({ value: String(size.id), label: size.name }))} />
           <LabelField label="SKU" error={errors.sku}><input name="new_variant.sku" required className={inputClass} value={variantForm.sku} onChange={event => setVariantForm({ ...variantForm, sku: event.target.value })} /></LabelField>
           <LabelField label="Giá (decimal)" error={errors.price}><input name="new_variant.price" required inputMode="decimal" className={inputClass} value={variantForm.price} onChange={event => setVariantForm({ ...variantForm, price: event.target.value })} /></LabelField>
           <LabelField label="Tồn kho" error={errors.stock_quantity}><input name="new_variant.stock_quantity" required type="number" min="0" className={inputClass} value={variantForm.stock_quantity} onChange={event => setVariantForm({ ...variantForm, stock_quantity: event.target.value })} /></LabelField>
@@ -372,7 +409,7 @@ function ProductEditor({ id }: { id?: string }) {
         <div className="mt-5 grid max-w-2xl gap-3 border-t border-border pt-5">
           <h3 className="font-medium">Tải ảnh lên</h3>
           <LabelField label="Tệp JPEG, PNG hoặc WebP (tối đa 5 MiB)"><input name="image_file" ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="min-h-11 w-full" onChange={event => chooseFile(event.target.files?.[0] ?? null)} /></LabelField>
-          <LabelField label="Màu liên quan (không bắt buộc)"><select name="image_color_id" className={inputClass} value={colorId} onChange={event => setColorId(event.target.value)}><option value="">Ảnh dùng chung</option>{colors.map(color => <option key={color.id} value={color.id}>{color.name}</option>)}</select></LabelField>
+          <AdminSelect label="Màu liên quan (không bắt buộc)" name="image_color_id" value={colorId || "__shared__"} onChange={value => setColorId(value === "__shared__" ? "" : value)} placeholder="Ảnh dùng chung" options={[{ value: "__shared__", label: "Ảnh dùng chung" }, ...colors.map(color => ({ value: String(color.id), label: color.name }))]} />
           <LabelField label="Thứ tự"><input name="image_sort_order" className={inputClass} type="number" min="0" value={sortOrder} onChange={event => setSortOrder(event.target.value)} /></LabelField>
           {preview && <img src={preview} alt="Xem trước ảnh đang chọn" className="aspect-[4/3] max-h-72 w-full object-contain bg-muted" />}
           {uploadMessage && <p role="status">{uploadMessage}</p>}
@@ -384,30 +421,83 @@ function ProductEditor({ id }: { id?: string }) {
   </AdminShell>;
 }
 
-function CategoryPage() {
+export function AdminCategoriesPage() {
   const query = useLocationQuery();
   const [rows, setRows] = useState<Category[]>([]);
   const [all, setAll] = useState<Category[]>([]);
+  const [search, setSearch] = useState("");
   const [meta, setMeta] = useState<Meta>({ page: 1, limit: 20, total: 0, total_pages: 0 });
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true });
   const [categoryFieldErrors, setCategoryFieldErrors] = useState<Record<string, string>>({});
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const load = useCallback(async () => {
+  const [formOpen, setFormOpen] = useState(false);
+  const categoryNameInput = useRef<HTMLInputElement>(null);
+  const addCategoryButton = useRef<HTMLButtonElement>(null);
+  const dialogOpener = useRef<HTMLElement | null>(null);
+  const loadId = useRef(0);
+  const mounted = useRef(false);
+  const queryString = query.toString();
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const requestId = ++loadId.current;
     setBusy(true); setError(""); setMessage("");
     try {
-      const [result, parents] = await Promise.all([
-        requestApiWithMeta<Category[]>(`/admin/categories?${query.toString() || "page=1&limit=20"}`),
-        requestApiWithMeta<Category[]>("/admin/categories?page=1&limit=100"),
-      ]);
-      setRows(result.data); setAll(parents.data);
+      const params = new URLSearchParams(queryString || "page=1&limit=20");
+      const visibleRequest = requestApiWithMeta<Category[]>(`/admin/categories?${params.toString()}`, { signal });
+      const canReuseVisiblePage = !params.has("parent_id") && !params.has("is_active")
+        && Number(params.get("page") ?? 1) === 1 && Number(params.get("limit") ?? 20) === 100;
+      const parentsRequest = canReuseVisiblePage
+        ? visibleRequest.then(result => loadAllAdminCategories(signal, result))
+        : loadAllAdminCategories(signal);
+      const [result, parents] = await Promise.all([visibleRequest, parentsRequest]);
+      if (signal?.aborted || requestId !== loadId.current || !mounted.current) return;
+      setRows(result.data); setAll(parents);
       setMeta({ page: Number(result.meta.page ?? 1), limit: Number(result.meta.limit ?? 20), total: Number(result.meta.total ?? 0), total_pages: Number(result.meta.total_pages ?? 0) });
-    } catch (cause) { setError(explain(cause)); } finally { setBusy(false); }
-  }, [query.toString()]);
-  useEffect(() => { void load(); }, [load]);
+    } catch (cause) {
+      if (!signal?.aborted && requestId === loadId.current && mounted.current) setError(explain(cause));
+    } finally {
+      if (requestId === loadId.current && mounted.current) setBusy(false);
+    }
+  }, [queryString]);
+  useEffect(() => {
+    mounted.current = true;
+    const controller = new AbortController();
+    void load(controller.signal);
+    return () => {
+      mounted.current = false;
+      controller.abort();
+    };
+  }, [load]);
+  const visibleRows = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase();
+    if (!term) return rows;
+
+    const matches = rows.filter(row => `${row.name} ${row.slug}`.toLocaleLowerCase().includes(term));
+    const visibleIds = new Set(matches.map(row => String(row.id)));
+    for (const row of matches) {
+      let parentId = row.parent_id;
+      while (parentId !== null && !visibleIds.has(String(parentId))) {
+        const parent = all.find(item => String(item.id) === String(parentId));
+        if (!parent) break;
+        visibleIds.add(String(parent.id));
+        parentId = parent.parent_id;
+      }
+    }
+    return [...all.filter(row => visibleIds.has(String(row.id))), ...matches.filter(row => !all.some(item => String(item.id) === String(row.id)))];
+  }, [all, rows, search]);
   const filterChange = (key: string, value: string) => { const next = new URLSearchParams(query); value ? next.set(key, value) : next.delete(key); next.set("page", "1"); setUrl("/admin/categories", next); };
+  function closeForm() {
+    setFormOpen(false);
+    setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true });
+    setCategoryFieldErrors({});
+  }
+  function editCategory(row: Category, opener: HTMLElement) {
+    dialogOpener.current = opener;
+    setForm({ id: String(row.id), parent_id: row.parent_id ? String(row.parent_id) : "", name: row.name, slug: row.slug, sort_order: String(row.sort_order), is_active: row.is_active });
+    setCategoryFieldErrors({});
+    setFormOpen(true);
+  }
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setCategoryFieldErrors({}); setError(""); setMessage("");
     try {
@@ -417,6 +507,7 @@ function CategoryPage() {
       setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true });
       await load();
       setMessage("Đã lưu danh mục.");
+      setFormOpen(false);
     } catch (cause) { setCategoryFieldErrors(fieldErrors(cause)); setError(explain(cause)); } finally { setBusy(false); }
   }
   async function deactivate(category: Category) {
@@ -429,29 +520,41 @@ function CategoryPage() {
     }
     catch (cause) { setError(explain(cause)); } finally { setBusy(false); }
   }
-  return <AdminShell current="categories"><header><p className="text-sm text-muted-foreground">Quản trị / Catalog</p><h1 className="mt-2 font-display text-4xl">Danh mục</h1></header>
+  return <AdminShell current="categories"><Dialog open={formOpen} onOpenChange={nextOpen => nextOpen ? setFormOpen(true) : closeForm()}>
+    <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">Quản trị / Catalog</p><h1 className="mt-2 font-display text-4xl">Danh mục</h1></div>
+      <DialogTrigger asChild><button ref={addCategoryButton} type="button" className={primaryClass} onClick={event => { dialogOpener.current = event.currentTarget; setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true }); setCategoryFieldErrors({}); }}>+ Thêm danh mục</button></DialogTrigger>
+    </header>
     {error && <p role="alert" className="mt-4">{error}</p>}
     {message && <p role="status" className="mt-4">{message}</p>}
-    <div className="mt-6 flex flex-wrap gap-3 border-y border-border py-4">
-      <LabelField label="Danh mục cha"><select className={`${inputClass} min-w-48`} value={query.get("parent_id") ?? ""} onChange={event => filterChange("parent_id", event.target.value)}><option value="">Tất cả</option><option value="null">Không có cha</option>{all.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></LabelField>
-      <LabelField label="Trạng thái"><select className={`${inputClass} min-w-40`} value={query.get("is_active") ?? ""} onChange={event => filterChange("is_active", event.target.value)}><option value="">Tất cả</option><option value="true">Đang hoạt động</option><option value="false">Đã vô hiệu hóa</option></select></LabelField>
-      <button className={`${buttonClass} self-end md:hidden`} aria-expanded={mobileOpen} aria-controls="category-form" onClick={() => setMobileOpen(value => !value)}>{mobileOpen ? "Đóng biểu mẫu" : "Thêm danh mục"}</button>
+    <div className="mt-6 grid gap-3 border-y border-border py-4 sm:grid-cols-2">
+      <AdminSelect label="Danh mục cha" value={query.get("parent_id") ?? "__all__"} onChange={value => filterChange("parent_id", value === "__all__" ? "" : value)} placeholder="Tất cả" options={[{ value: "__all__", label: "Tất cả" }, { value: "null", label: "Không có cha" }, ...all.map(item => ({ value: String(item.id), label: item.name }))]} />
+      <AdminSelect label="Trạng thái" value={query.get("is_active") ?? "__all__"} onChange={value => filterChange("is_active", value === "__all__" ? "" : value)} placeholder="Tất cả" options={[{ value: "__all__", label: "Tất cả" }, { value: "true", label: "Đang hoạt động" }, { value: "false", label: "Đã vô hiệu hóa" }]} />
     </div>
-    <form id="category-form" onSubmit={submit} className={`${mobileOpen || !form.id ? "grid" : "hidden"} mt-5 max-w-4xl gap-3 border-b border-border pb-5 md:grid md:grid-cols-3`}>
-      <h2 className="font-display text-2xl md:col-span-3">{form.id ? "Chỉnh sửa danh mục" : "Thêm danh mục"}</h2>
-      <LabelField label="Tên" error={categoryFieldErrors.name}><input required className={inputClass} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></LabelField>
-      <LabelField label="Slug" error={categoryFieldErrors.slug}><input required className={inputClass} value={form.slug} onChange={event => setForm({ ...form, slug: event.target.value })} /></LabelField>
-      <LabelField label="Danh mục cha"><select className={inputClass} value={form.parent_id} onChange={event => setForm({ ...form, parent_id: event.target.value })}><option value="">Không có</option>{all.filter(item => String(item.id) !== form.id).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></LabelField>
-      <LabelField label="Thứ tự"><input type="number" className={inputClass} value={form.sort_order} onChange={event => setForm({ ...form, sort_order: event.target.value })} /></LabelField>
-      <LabelField label="Trạng thái"><select className={inputClass} value={String(form.is_active)} onChange={event => setForm({ ...form, is_active: event.target.value === "true" })}><option value="true">Đang hoạt động</option><option value="false">Đã vô hiệu hóa</option></select></LabelField>
-      <div className="flex items-end gap-2"><button disabled={busy} className={primaryClass}>Lưu danh mục</button>{form.id && <button type="button" className={buttonClass} onClick={() => setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true })}>Hủy sửa</button>}</div>
-    </form>
-    <div className="mt-4 min-h-64 divide-y divide-border" aria-busy={busy}>{busy ? <p role="status" className="py-12">Đang tải danh mục…</p> : rows.length ? rows.map(row => <article key={row.id} className="grid gap-2 py-4 md:grid-cols-[1fr_1fr_auto_auto_auto] md:items-center">
-      <div><strong>{row.name}</strong><p className="text-sm text-muted-foreground">{row.slug}</p></div><span>Cha: {all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</span><span>Thứ tự {row.sort_order}</span><span>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</span>
-      <div className="flex gap-2"><button className={buttonClass} onClick={() => { setForm({ id: String(row.id), parent_id: row.parent_id ? String(row.parent_id) : "", name: row.name, slug: row.slug, sort_order: String(row.sort_order), is_active: row.is_active }); setMobileOpen(true); }}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div>
-    </article>) : <p className="py-12">Không có danh mục phù hợp.</p>}</div>
+    <LabelField label="Tìm danh mục theo tên hoặc slug"><input type="search" autoComplete="off" className={`${inputClass} mt-4`} value={search} onChange={event => setSearch(event.target.value)} /></LabelField>
+    <DialogContent showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); categoryNameInput.current?.focus(); }} onCloseAutoFocus={event => {
+      event.preventDefault();
+      const opener = dialogOpener.current;
+      (opener?.isConnected ? opener : addCategoryButton.current)?.focus();
+    }}>
+      <form onSubmit={submit} className="grid gap-4">
+        <div className="flex items-start justify-between gap-4"><DialogHeader><DialogTitle className="font-display text-2xl font-normal">{form.id ? "Chỉnh sửa danh mục" : "Thêm danh mục"}</DialogTitle></DialogHeader><DialogClose asChild><button type="button" className={buttonClass}>Đóng</button></DialogClose></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <LabelField label="Tên" error={categoryFieldErrors.name}><input ref={categoryNameInput} required className={inputClass} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></LabelField>
+          <LabelField label="Slug" error={categoryFieldErrors.slug}><input required className={inputClass} value={form.slug} onChange={event => setForm({ ...form, slug: event.target.value })} /></LabelField>
+          <AdminSelect label="Danh mục cha" value={form.parent_id || "__none__"} onChange={value => setForm({ ...form, parent_id: value === "__none__" ? "" : value })} placeholder="Không có" options={[{ value: "__none__", label: "Không có" }, ...all.filter(item => String(item.id) !== form.id).map(item => ({ value: String(item.id), label: item.name }))]} />
+          <LabelField label="Thứ tự"><input type="number" min="0" className={inputClass} value={form.sort_order} onChange={event => setForm({ ...form, sort_order: event.target.value })} /></LabelField>
+          <AdminSelect label="Trạng thái" value={String(form.is_active)} onChange={value => setForm({ ...form, is_active: value === "true" })} placeholder="Chọn trạng thái" options={[{ value: "true", label: "Đang hoạt động" }, { value: "false", label: "Đã vô hiệu hóa" }]} />
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4"><DialogClose asChild><button type="button" className={buttonClass}>Hủy</button></DialogClose><button disabled={busy} className={primaryClass}>{busy ? "Đang lưu…" : "Lưu danh mục"}</button></div>
+      </form>
+    </DialogContent>
+     <div className="mt-5 overflow-hidden border border-border bg-background" aria-busy={busy}>{busy ? <p role="status" className="min-h-64 py-12 text-center">Đang tải danh mục…</p> : visibleRows.length ? <>
+       <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách danh mục</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Danh mục cha</th><th scope="col" className="px-4 py-3 font-medium">Thứ tự</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{visibleRows.map(row => <tr key={row.id}><th scope="row" className="px-4 py-3 font-medium">{row.parent_id ? <span className="pl-4">↳ </span> : null}{row.name}<span className="mt-1 block text-xs font-normal text-muted-foreground">{row.slug}</span></th><td className="px-4 py-3">{all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</td><td className="px-4 py-3">{row.sort_order}</td><td className="px-4 py-3"><StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></td><td className="px-4 py-3"><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></td></tr>)}</tbody></table>
+       <div className="divide-y divide-border md:hidden">{visibleRows.map(row => <article key={row.id} className="grid gap-2 p-4"><div><h2 className="font-medium">{row.parent_id ? "↳ " : ""}{row.name}</h2><p className="text-sm text-muted-foreground">{row.slug}</p></div><p className="text-sm">Danh mục cha: {all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</p><p className="flex items-center gap-2 text-sm">Thứ tự {row.sort_order} · <StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></p><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></article>)}</div>
+    </> : <p className="min-h-64 py-12 text-center">{search.trim() ? "Không có danh mục phù hợp trên trang hiện tại." : query.size ? "Không có danh mục phù hợp." : "Chưa có danh mục."}</p>}</div>
     <Pagination meta={meta} change={page => { const next = new URLSearchParams(query); next.set("page", String(page)); setUrl("/admin/categories", next); }} />
-  </AdminShell>;
+   </Dialog></AdminShell>;
 }
 
 type OrderFilters = { q: string; order_status: string; payment_status: string; from: string; to: string };
@@ -503,8 +606,8 @@ export function AdminOrdersPage() {
     return () => window.clearTimeout(timer);
   }, [draft.q, values.q]);
   const filters = <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-    <LabelField label="Trạng thái đơn"><select name="order_status" className={inputClass} value={draft.order_status} onChange={event => setDraft({ ...draft, order_status: event.target.value })}><option value="">Tất cả</option>{orderStatuses.map(status => <option key={status} value={status}>{orderStatusLabels[status]}</option>)}</select></LabelField>
-    <LabelField label="Trạng thái thanh toán"><select name="payment_status" className={inputClass} value={draft.payment_status} onChange={event => setDraft({ ...draft, payment_status: event.target.value })}><option value="">Tất cả</option><option value="unpaid">{paymentStatusLabels.unpaid}</option><option value="paid">{paymentStatusLabels.paid}</option></select></LabelField>
+    <AdminSelect label="Trạng thái đơn" name="order_status" value={draft.order_status || "__all__"} onChange={value => setDraft({ ...draft, order_status: value === "__all__" ? "" : value })} placeholder="Tất cả" options={[{ value: "__all__", label: "Tất cả" }, ...orderStatuses.map(value => ({ value, label: orderStatusLabels[value] }))]} />
+    <AdminSelect label="Trạng thái thanh toán" name="payment_status" value={draft.payment_status || "__all__"} onChange={value => setDraft({ ...draft, payment_status: value === "__all__" ? "" : value })} placeholder="Tất cả" options={[{ value: "__all__", label: "Tất cả" }, ...Object.entries(paymentStatusLabels).map(([value, label]) => ({ value, label }))]} />
     <LabelField label="Từ ngày"><input name="from" type="date" className={inputClass} value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></LabelField>
     <LabelField label="Đến ngày"><input name="to" type="date" className={inputClass} value={draft.to} onChange={event => setDraft({ ...draft, to: event.target.value })} /></LabelField>
   </div>;
@@ -535,8 +638,8 @@ export function AdminOrdersPage() {
               return <tr key={order.id}>
                 <th scope="row" className="py-4 pr-3 font-medium"><a className="underline" href={detailHref}>{order.order_code}</a><time className="mt-1 block text-sm font-normal text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString("vi-VN")}</time></th>
                 <td className="px-3 py-4 tabular-nums">{formatVnd(Number(order.total_amount))}</td>
-                <td className="px-3 py-4">{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</td>
-                <td className="px-3 py-4">{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</td>
+                <td className="px-3 py-4"><StatusBadge>{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</StatusBadge></td>
+                <td className="px-3 py-4"><StatusBadge>{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</StatusBadge></td>
                 <td className="py-4 pl-3"><a className={buttonClass} href={detailHref}>Xem chi tiết</a></td>
               </tr>;
             })}</tbody>
@@ -546,8 +649,8 @@ export function AdminOrdersPage() {
           const detailHref = `/admin/orders/${encodeURIComponent(order.id)}${window.location.search}`;
           return <article key={order.id} className="grid gap-2 py-5">
             <div><a className="font-medium underline" href={detailHref}>{order.order_code}</a><time className="mt-1 block text-sm text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString("vi-VN")}</time></div>
-            <p className="text-sm"><span className="text-muted-foreground">Đơn hàng:</span> {orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</p>
-            <p className="text-sm"><span className="text-muted-foreground">Thanh toán:</span> {paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</p>
+            <p className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Đơn hàng:</span> <StatusBadge>{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</StatusBadge></p>
+            <p className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Thanh toán:</span> <StatusBadge>{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</StatusBadge></p>
             <p className="text-sm"><span className="text-muted-foreground">Tổng cộng:</span> <span className="font-medium tabular-nums">{formatVnd(Number(order.total_amount))}</span></p>
             <a className={`${buttonClass} w-fit`} href={detailHref}>Xem chi tiết</a>
           </article>;
@@ -555,7 +658,7 @@ export function AdminOrdersPage() {
       </> : <div className="py-12"><p>{count || values.q ? "Không có đơn hàng phù hợp với bộ lọc." : "Chưa có đơn hàng."}</p>{(count || values.q) && <button className="mt-3 min-h-11 underline" onClick={() => apply(emptyOrderFilters)}>Xóa bộ lọc</button>}</div>}
     </div>
     <Pagination meta={meta} change={page => { const next = new URLSearchParams(query); next.set("page", String(page)); setUrl("/admin/orders", next); }} />
-  </AdminShell>;
+   </AdminShell>;
 }
 
 export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
@@ -617,7 +720,7 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
 }
 
 export function AdminProductsPlaceholder({ title }: { title: string }) {
-  return title === "Danh mục" ? <CategoryPage /> : <AdminProductsPage />;
+  return title === "Danh mục" ? <AdminCategoriesPage /> : <AdminProductsPage />;
 }
 
 export function AdminProductEditorRoute({ productId }: { productId?: string }) {

@@ -1,6 +1,6 @@
 # Lát cắt 4 — Admin lõi
 
-**Trạng thái:** Bản nháp đặc tả để orchestrator đối chiếu trước khi triển khai.
+**Trạng thái:** Bản nháp đặc tả; phần điều hướng backoffice/storefront và refresh giao diện admin được triển khai trong branch `codex/admin-storefront-navigation`, chưa thay đổi trạng thái nghiệm thu tổng thể của Slice 4.
 **Phạm vi:** Vận hành catalog và đơn hàng COD bởi Staff/Admin.
 **Schema:** Dùng schema V1.1 hiện có; chưa thấy nhu cầu migration cho phạm vi này.
 
@@ -122,6 +122,14 @@ Hai capability nghiệp vụ có thể kiểm thử riêng. Thứ tự đề xu�
 - Chỉ chấp nhận `unpaid → paid` khi order đã `delivered`. Trước đó trả `409 INVALID_STATE_TRANSITION`.
 - `paid → unpaid` luôn bị từ chối. Thay đổi payment không đổi order status; đổi order status không tự đổi payment.
 - DBML hiện không có payment history table; Slice 4 chỉ đổi `orders.payment_status` theo contract hiện tại, không tuyên bố có audit log thanh toán riêng.
+
+### 4.5 Điều hướng và giao diện admin
+
+- Sidebar desktop/mobile có nhận diện Threadline và nhãn ADMIN, link “Xem cửa hàng” về `/`, trạng thái route hiện tại bằng `aria-current="page"` và đóng menu mobile bằng Escape.
+- Storefront header và account navigation chỉ hiện “Trang quản trị” sau khi auth state resolve thành `staff` hoặc `admin`; link mở `/admin/orders`. Không thêm role lookup/API request.
+- Trang categories, products và orders dùng canvas stone nhẹ, bề mặt trắng và danh sách/table responsive, đồng thời giữ API, query/filter và phân trang hiện hành. Category GET chỉ công bố `parent_id`, `is_active`, `page`, `limit`, không có `q`; tìm kiếm category theo tên/slug vì vậy lọc client-side trên page đã tải, chỉ đưa parent của kết quả vào làm ngữ cảnh phân cấp và không tìm xuyên các trang. Trạng thái hiển thị bằng badge có nhãn văn bản ở desktop và mobile.
+- Tạo/sửa danh mục dùng shadcn Dialog; filter và lookup dùng shadcn Select. Giữ keyboard/focus, Escape/nút đóng, form draft, pending/error/success và parent selection; lỗi giữ nguyên draft.
+- E2E kiểm tra navigation, dialog/select, và badge ở các kích thước phù hợp; phải xác nhận target DB/API guard trước khi chạy theo mục 6. Chưa có bằng chứng runtime hoặc độc lập review/verifier trong đặc tả này.
 
 ## 5. API/data contract
 

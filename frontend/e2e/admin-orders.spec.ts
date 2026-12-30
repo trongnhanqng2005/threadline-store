@@ -106,7 +106,8 @@ test("admin filters and URL state survive refresh, and delivered COD is a separa
   const deliveredOrderRow = ordersTable.getByRole("row").filter({ hasText: deliveredOrderCode });
   await expect(deliveredOrderRow.getByRole("cell", { name: "Đã giao", exact: true })).toBeVisible();
   await expect(deliveredOrderRow.getByRole("cell", { name: "Đã thanh toán", exact: true })).toBeVisible();
-  const filterControlsOverlap = await page.locator('select[name="order_status"], select[name="payment_status"], input[name="from"], input[name="to"]').evaluateAll(elements => {
+  await expect(deliveredOrderRow.locator('[data-slot="status-badge"]')).toHaveCount(2);
+  const filterControlsOverlap = await page.locator('[data-slot="select-trigger"], input[name="from"], input[name="to"]').evaluateAll(elements => {
     const boxes = elements.map(element => element.getBoundingClientRect());
     return boxes.some((first, index) => boxes.slice(index + 1).some(second =>
       first.width > 0 && first.height > 0 && second.width > 0 && second.height > 0
@@ -120,7 +121,9 @@ test("admin filters and URL state survive refresh, and delivered COD is a separa
   await page.setViewportSize({ width: 375, height: 844 });
   await page.goto("/admin/orders?order_status=delivered");
   await expect(ordersTable).toBeHidden();
-  await expect(page.locator("article").filter({ hasText: /^ORD-/ }).first()).toBeVisible();
+  const deliveredOrderCard = page.locator("article").filter({ hasText: deliveredOrderCode });
+  await expect(deliveredOrderCard).toBeVisible();
+  await expect(deliveredOrderCard.locator('[data-slot="status-badge"]')).toHaveCount(2);
   await expect(page.getByRole("button", { name: /Lọc đơn hàng/ })).toBeVisible();
   const filterButton = page.getByRole("button", { name: /Lọc đơn hàng/ });
   await filterButton.click();
@@ -161,7 +164,8 @@ test("mobile order filters discard closed drafts and apply through the URL witho
   const dialog = page.getByRole("dialog", { name: "Lọc đơn hàng" });
   const paymentStatus = dialog.getByRole("combobox", { name: "Trạng thái thanh toán" });
   await expect(dialog).toBeVisible();
-  await paymentStatus.selectOption("paid");
+  await paymentStatus.click();
+  await page.getByRole("option", { name: "Đã thanh toán", exact: true }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("filter-race");
   await expect.poll(() => new URL(page.url()).searchParams.get("order_status")).toBe("shipping");
   await expect.poll(() => new URL(page.url()).searchParams.has("payment_status")).toBe(false);
@@ -172,16 +176,17 @@ test("mobile order filters discard closed drafts and apply through the URL witho
 
   await search.fill("pending-q");
   await trigger.click();
-  await dialog.getByRole("combobox", { name: "Trạng thái thanh toán" }).selectOption("unpaid");
+  await dialog.getByRole("combobox", { name: "Trạng thái thanh toán" }).click();
+  await page.getByRole("option", { name: "Chưa thanh toán", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(search).toHaveValue("pending-q");
   await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("pending-q");
   await trigger.click();
-  await expect(dialog.getByRole("combobox", { name: "Trạng thái thanh toán" })).toHaveValue("paid");
+  await expect(dialog.getByRole("combobox", { name: "Trạng thái thanh toán" })).toContainText("Đã thanh toán");
   await dialog.getByRole("button", { name: "Đặt lại" }).click();
-  await expect(dialog.getByRole("combobox", { name: "Trạng thái thanh toán" })).toHaveValue("");
+  await expect(dialog.getByRole("combobox", { name: "Trạng thái thanh toán" })).toContainText("Tất cả");
   await dialog.getByRole("button", { name: "Áp dụng" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.has("order_status")).toBe(false);
   await expect.poll(() => new URL(page.url()).searchParams.has("payment_status")).toBe(false);

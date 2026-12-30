@@ -48,6 +48,11 @@ export function AccountLayout({
               </a>
             </>
           ) : null}
+          {auth.status === "authenticated" && ["staff", "admin"].includes(auth.user?.role_code ?? "") ? (
+            <a href="/admin/orders" className="inline-flex min-h-11 items-center px-3 text-sm underline-offset-4 hover:underline">
+              Trang quản trị
+            </a>
+          ) : null}
           <button
             type="button"
             onClick={signOut}
