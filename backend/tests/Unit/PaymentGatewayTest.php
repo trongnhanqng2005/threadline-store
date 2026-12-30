@@ -28,7 +28,8 @@ final class PaymentGatewayTest extends TestCase
         self::assertSame('cancelled', PayosClient::mapStatus('CANCELLED'));
         self::assertSame('expired', PayosClient::mapStatus('EXPIRED'));
         self::assertSame('pending', PayosClient::mapStatus('PROCESSING'));
-        self::assertSame('pending', PayosClient::mapStatus('UNRECOGNIZED'));
+        self::assertSame('unknown', PayosClient::mapStatus('UNRECOGNIZED'));
+        self::assertSame('failed', PayosClient::mapStatus('FAILED'));
         self::assertSame('TXN-1', PayosClient::transactionReference([
             ['reference' => 'TXN-1'],
         ]));
@@ -42,6 +43,23 @@ final class PaymentGatewayTest extends TestCase
         self::assertFalse(PayosClient::isFullyPaid('paid', 125000, 124999, 1));
         self::assertFalse(PayosClient::isFullyPaid('pending', 125000, 125000, 0));
         self::assertFalse(PayosClient::isFullyPaid('paid', 125000, null, null));
+    }
+
+    public function testPayosPaymentResponseSignatureVerifiesSortedDataIncludingTransactions(): void
+    {
+        $data = [
+            'orderCode' => 123,
+            'status' => 'PAID',
+            'transactions' => [
+                ['reference' => 'TXN-1', 'amount' => 3000, 'description' => 'https://payos.vn/đã-nhận'],
+            ],
+        ];
+        $serialized = 'orderCode=123&status=PAID&transactions=[{"amount":3000,"description":"https://payos.vn/đã-nhận","reference":"TXN-1"}]';
+        $signature = hash_hmac('sha256', $serialized, 'test-checksum');
+
+        self::assertTrue(PayosClient::verifyResponseSignature($data, $signature, 'test-checksum'));
+        self::assertFalse(PayosClient::verifyResponseSignature($data, str_repeat('0', 64), 'test-checksum'));
+        self::assertFalse(PayosClient::verifyResponseSignature($data, '', 'test-checksum'));
     }
 
     public function testMockGatewayIsDeterministicAcrossInstances(): void

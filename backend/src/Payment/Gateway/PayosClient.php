@@ -87,8 +87,23 @@ final class PayosClient implements PaymentGatewayInterface
             'CANCELLED', 'CANCELED' => 'cancelled',
             'EXPIRED' => 'expired',
             'FAILED' => 'failed',
-            default => 'pending',
+            default => 'unknown',
         };
+    }
+
+    public static function verifyResponseSignature(array $data, string $signature, string $checksumKey): bool
+    {
+        if ($checksumKey === '' || preg_match('/\A[0-9a-f]{64}\z/i', $signature) !== 1) {
+            return false;
+        }
+
+        try {
+            $expected = hash_hmac('sha256', self::canonicalizeResponseData($data), $checksumKey);
+        } catch (\InvalidArgumentException|\JsonException) {
+            return false;
+        }
+
+        return hash_equals($expected, strtolower($signature));
     }
 
     public static function transactionReference(array $transactions): ?string
@@ -121,6 +136,10 @@ final class PayosClient implements PaymentGatewayInterface
         $data = $response['data'] ?? null;
         if (!is_array($data) || ($response['code'] ?? null) !== '00') {
             throw new \RuntimeException('PayOS returned an invalid payment response.');
+        }
+        $signature = $response['signature'] ?? null;
+        if (!is_string($signature) || !self::verifyResponseSignature($data, $signature, $this->checksumKey)) {
+            throw new \RuntimeException('PayOS returned an invalid payment response signature.');
         }
         $providerOrderCode = $this->positiveInt($data['orderCode'] ?? null, 'provider orderCode');
         if ($providerOrderCode !== $orderCode) {
@@ -165,6 +184,45 @@ final class PayosClient implements PaymentGatewayInterface
         }
 
         return $result;
+    }
+
+    private static function canonicalizeResponseData(array $data): string
+    {
+        ksort($data, SORT_STRING);
+        $pairs = [];
+        foreach ($data as $key => $value) {
+            if ($value === null || $value === 'null' || $value === 'undefined') {
+                $value = '';
+            } elseif (is_bool($value)) {
+                $value = $value ? 'true' : 'false';
+            } elseif (is_array($value)) {
+                $value = json_encode(
+                    self::sortResponseValue($value),
+                    JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES,
+                );
+            } elseif (!is_scalar($value)) {
+                throw new \InvalidArgumentException('PayOS response signature data must contain scalar values or arrays.');
+            }
+            $pairs[] = $key . '=' . (string) $value;
+        }
+
+        return implode('&', $pairs);
+    }
+
+    private static function sortResponseValue(array $value): array
+    {
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+        foreach ($value as $key => $item) {
+            if (is_array($item)) {
+                $value[$key] = self::sortResponseValue($item);
+            } elseif ($item === null || $item === 'null' || $item === 'undefined') {
+                $value[$key] = '';
+            }
+        }
+
+        return $value;
     }
 
     private function request(string $method, string $path, ?array $body = null, bool $notFoundIsEmpty = false): array

@@ -51,6 +51,7 @@ function PaymentPageContent({ orderId }: { orderId: string }) {
   });
   const payment = paymentQuery.data;
   const attempt = payment?.attempts[0];
+  const lateSuccess = payment?.order_status === "cancelled" && payment.events.some((event) => event.event_status === "late_success");
   const timer = countdown(attempt?.expires_at ?? null, now);
   const terminal = payment?.payment_status === "paid" || ["cancelled", "expired", "failed"].includes(attempt?.status ?? "");
 
@@ -134,6 +135,7 @@ function PaymentPageContent({ orderId }: { orderId: string }) {
 
             {actionError ? <p role="alert" className="mt-5 border border-destructive px-4 py-3 text-sm">{actionError}</p> : null}
             {actionNotice ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">{actionNotice}</p> : null}
+            {lateSuccess ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">PayOS đã xác nhận nhận tiền sau khi đơn bị hủy. Đơn vẫn giữ trạng thái đã hủy và chưa được mở lại; nhân viên sẽ đối soát giao dịch thủ công. Thanh toán chưa được ghi nhận vào trạng thái đơn.</p> : null}
 
             {attempt ? (
               <section className="mt-7 grid min-w-0 gap-8 md:grid-cols-[minmax(0,1fr)_15rem] md:items-start">

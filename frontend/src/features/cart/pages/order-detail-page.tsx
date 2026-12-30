@@ -42,6 +42,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     enabled: order?.payment_method === "payos",
     retry: false,
   });
+  const lateSuccess = paymentQuery.data?.order_status === "cancelled" && paymentQuery.data.events.some((event) => event.event_status === "late_success");
   const [reason, setReason] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -94,6 +95,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
 
             {message ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">{message}</p> : null}
             {error ? <p role="alert" className="mt-5 border border-destructive px-4 py-3 text-sm">{error}</p> : null}
+            {lateSuccess ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">PayOS đã xác nhận nhận tiền sau khi đơn bị hủy. Đơn vẫn giữ trạng thái đã hủy và chưa được mở lại; nhân viên sẽ đối soát giao dịch thủ công.</p> : null}
 
             <section className="mt-7">
               <h3 className="text-lg font-semibold">Tiến trình đơn hàng</h3>

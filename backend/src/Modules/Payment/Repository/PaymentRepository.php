@@ -42,7 +42,7 @@ final readonly class PaymentRepository
         $statement = $this->pdo->prepare(
             'SELECT CAST(id AS CHAR) id, CAST(order_id AS CHAR) order_id, CAST(payos_order_code AS CHAR) payos_order_code,
                     payment_link_id, checkout_url, qr_code, CAST(amount AS CHAR) amount, status,
-                    UNIX_TIMESTAMP(expires_at) expires_at_epoch, UNIX_TIMESTAMP(created_at) created_at_epoch
+                    UNIX_TIMESTAMP(expires_at) expires_at_epoch, UNIX_TIMESTAMP(created_at) created_at_epoch, create_claimed_at
              FROM payments WHERE order_id=:id ORDER BY id DESC LIMIT 1' . ($lock ? ' FOR UPDATE' : ''),
         );
         $statement->execute(['id' => $orderId]);
@@ -54,7 +54,7 @@ final readonly class PaymentRepository
         $statement = $this->pdo->prepare(
             'SELECT CAST(p.id AS CHAR) id, CAST(p.order_id AS CHAR) order_id, CAST(p.payos_order_code AS CHAR) payos_order_code,
                     p.payment_link_id, p.checkout_url, p.qr_code, CAST(p.amount AS CHAR) amount, p.status,
-                    UNIX_TIMESTAMP(p.expires_at) expires_at_epoch, UNIX_TIMESTAMP(p.created_at) created_at_epoch
+                    UNIX_TIMESTAMP(p.expires_at) expires_at_epoch, UNIX_TIMESTAMP(p.created_at) created_at_epoch, p.create_claimed_at
              FROM payments p WHERE p.payos_order_code=:code' . ($lock ? ' FOR UPDATE' : ''),
         );
         $statement->execute(['code' => $orderCode]);
@@ -65,24 +65,35 @@ final readonly class PaymentRepository
     {
         $statement = $this->pdo->prepare(
             "INSERT INTO payments (order_id, provider, payos_order_code, amount, expires_at, status)
-             VALUES (:order_id, 'payos', :code, :amount, :expires_at, 'pending')",
+             VALUES (:order_id, 'payos', :code, :amount, FROM_UNIXTIME(:expires_at), 'pending')",
         );
         $statement->execute([
             'order_id' => $orderId, 'code' => $code, 'amount' => $amount,
-            'expires_at' => gmdate('Y-m-d H:i:s', $expiry),
+            'expires_at' => $expiry,
         ]);
         return (string) $this->pdo->lastInsertId();
+    }
+
+    public function claimCreate(string $id): bool
+    {
+        $statement = $this->pdo->prepare(
+            "UPDATE payments SET create_claimed_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP
+             WHERE id=:id AND status='pending' AND create_claimed_at IS NULL",
+        );
+        $statement->execute(['id' => $id]);
+        return $statement->rowCount() === 1;
     }
 
     public function updateLink(string $id, string $linkId, string $checkoutUrl, string $qrCode, ?int $expiry): void
     {
         $statement = $this->pdo->prepare(
             'UPDATE payments SET payment_link_id=:link_id, checkout_url=:url, qr_code=:qr_code,
-                    expires_at=:expires_at, updated_at=CURRENT_TIMESTAMP WHERE id=:id AND status=\'pending\' AND payment_link_id IS NULL',
+                    expires_at=COALESCE(FROM_UNIXTIME(:expires_at), expires_at), updated_at=CURRENT_TIMESTAMP
+             WHERE id=:id AND status=\'pending\' AND payment_link_id IS NULL',
         );
         $statement->execute([
             'link_id' => $linkId, 'url' => $checkoutUrl, 'qr_code' => $qrCode,
-            'expires_at' => $expiry === null ? null : date('Y-m-d H:i:s', $expiry), 'id' => $id,
+            'expires_at' => $expiry, 'id' => $id,
         ]);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Core\Security\TokenService;
 use App\Modules\Checkout\Service\CheckoutRules;
+use App\Modules\Payment\Repository\PaymentRepository;
 use App\Payment\Gateway\PayosWebhookVerifier;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\TestDatabaseGuard;
@@ -110,6 +111,42 @@ final class PayosPaymentApiTest extends TestCase
         self::assertTrue($response['json']['data']['confirmation_sample']);
     }
 
+    public function testCreateClaimIsDurableAndEpochExpirySurvivesNonUtcSessionAndMissingProviderExpiry(): void
+    {
+        [$order, $owner, $variant, $stock, $customerId] = $this->createPayosOrder();
+        $pdo = TestDatabaseGuard::connect();
+        try {
+            $attempt = $this->request('/api/v1/me/orders/' . $order['id'] . '/payment', 'GET', null, $owner)['json']['data']['attempts'][0];
+            $duration = strtotime($attempt['expires_at']) - strtotime($attempt['created_at']);
+            self::assertGreaterThanOrEqual(898, $duration);
+            self::assertLessThanOrEqual(900, $duration);
+            $statement = $pdo->prepare('SELECT create_claimed_at FROM payments WHERE id=:id');
+            $statement->execute(['id' => $attempt['id']]);
+            self::assertNotFalse($statement->fetchColumn(), 'Provider create must have a durable claim before it runs.');
+
+            $oldTimeZone = (string) $pdo->query('SELECT @@session.time_zone')->fetchColumn();
+            try {
+                $pdo->exec("SET time_zone = '+07:00'");
+                $expiry = time() + 900;
+                $attemptId = (new PaymentRepository($pdo))->create($order['id'], (string) random_int(100000000, 999999999999), $attempt['amount'], $expiry);
+                $epoch = $pdo->prepare('SELECT UNIX_TIMESTAMP(expires_at) FROM payments WHERE id=:id');
+                $epoch->execute(['id' => $attemptId]);
+                self::assertSame($expiry, (int) $epoch->fetchColumn());
+
+                $pdo->prepare('UPDATE payments SET payment_link_id=NULL, checkout_url=NULL, qr_code=NULL WHERE id=:id')->execute(['id' => $attemptId]);
+                $pdo->prepare('UPDATE payments SET expires_at=FROM_UNIXTIME(:expiry) WHERE id=:id')->execute(['expiry' => $expiry, 'id' => $attemptId]);
+                (new PaymentRepository($pdo))->updateLink($attemptId, 'expiry-preserved-' . $attemptId, 'https://mock.payos.invalid/checkout/preserved', 'QR', null);
+                $epoch->execute(['id' => $attemptId]);
+                self::assertSame($expiry, (int) $epoch->fetchColumn());
+            } finally {
+                $zone = $pdo->quote($oldTimeZone);
+                $pdo->exec('SET time_zone = ' . $zone);
+            }
+        } finally {
+            $this->removeCustomerAndOrder($customerId, $variant, $stock);
+        }
+    }
+
     public function testExpiryCommandReconcilesProviderBeforeCancellingAndRestocksOnce(): void
     {
         [$order, $owner, $variant, $stock, $customerId] = $this->createPayosOrder();
@@ -134,6 +171,31 @@ final class PayosPaymentApiTest extends TestCase
             self::assertStringContainsString('Expired and cancelled 0', $secondRun['stdout']);
             self::assertSame('cancelled', $this->orderStatus($order['id']));
             self::assertSame($stock, $this->currentStock((string) $variant['id']));
+        } finally {
+            $this->removeCustomerAndOrder($customerId, $variant, $stock);
+        }
+    }
+
+    public function testExpiryNotFoundAfterClaimKeepsOrderPendingAndStockReserved(): void
+    {
+        [$order, $owner, $variant, $stock, $customerId] = $this->createPayosOrder();
+        try {
+            $attempt = $this->request('/api/v1/me/orders/' . $order['id'] . '/payment', 'GET', null, $owner)['json']['data']['attempts'][0];
+            $pdo = TestDatabaseGuard::connect();
+            $pdo->prepare('UPDATE payments SET expires_at=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE), payment_link_id=\'not-the-provider-link\' WHERE id=:id')
+                ->execute(['id' => $attempt['id']]);
+            $command = [PHP_BINARY, dirname(__DIR__, 2) . '/scripts/expire-payments.php', '--limit=10'];
+            $oldDriver = getenv('PAYOS_DRIVER');
+            putenv('PAYOS_DRIVER=mock');
+            try {
+                $result = $this->runExpiryWorker($command);
+            } finally {
+                if ($oldDriver === false) putenv('PAYOS_DRIVER'); else putenv('PAYOS_DRIVER=' . $oldDriver);
+            }
+            self::assertSame(0, $result['exit_code'], $result['stderr']);
+            self::assertStringContainsString('Expired and cancelled 0', $result['stdout']);
+            self::assertSame('pending', $this->orderStatus($order['id']));
+            self::assertSame($stock - 1, $this->currentStock((string) $variant['id']));
         } finally {
             $this->removeCustomerAndOrder($customerId, $variant, $stock);
         }

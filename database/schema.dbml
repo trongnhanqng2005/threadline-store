@@ -342,6 +342,7 @@ Table payments {
   amount decimal(12,2) [not null, note: 'Snapshot of order total in VND']
   status payment_attempt_status_enum [not null, default: 'pending']
   expires_at timestamp [not null]
+  create_claimed_at timestamp [note: 'Durable exclusive claim recorded before the create-link provider request']
   paid_at timestamp
   created_at timestamp [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamp [not null, default: `CURRENT_TIMESTAMP`]

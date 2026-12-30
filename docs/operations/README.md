@@ -35,7 +35,7 @@ mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline
 mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -u root -p threadline_store_test -e "source database/migrations/004_payos_payments.sql"
 ```
 
-Trên database hiện hữu, áp `004_payos_payments.sql` đúng một lần sau `003`; không chạy lại. Migrate production theo cùng thứ tự có maintenance/backup plan và rollback code plan trước khi bật PayOS.
+Trên database hiện hữu, áp `004_payos_payments.sql` đúng một lần sau `003`; không chạy lại migration đã áp dụng. Migrate production theo cùng thứ tự có maintenance/backup plan và rollback code plan trước khi bật PayOS.
 
 Nạp fixture catalog vào database test riêng khi chạy suite catalog/E2E:
 
@@ -53,12 +53,21 @@ Chỉ chép `backend/.env.example` thành `backend/.env` khi chưa có `.env` lo
 
 For automated local verification, `scripts/verify.ps1` sets `APP_ENV=test`, `PAYOS_DRIVER=mock`, and the shared fake checksum `PAYOS_CHECKSUM_KEY=threadline-test-payos-checksum` only in its process tree. CI sets the same values. Tests must not contact PayOS. The test database still uses MySQL; the mock replaces only the provider boundary.
 
-For a deliberate manual provider check, use the dev database and a disposable local catalog setup:
+For a no-charge preparation check, use the dev database and a disposable local catalog setup, leave `PAYOS_DRIVER` unset, and stop before submitting an order. PayOS driver configuration is only needed when an order is created; checkout preview reads the cart/address and computes the quote without creating an order or contacting a provider. In Checkout, select the 2,000₫ variant and PayOS, then inspect the server-generated preview total. The amount to expect from PayOS is exactly the displayed `total_amount` (2,000₫ × quantity + current shipping fee − applicable discount); do not assume it is 2,000₫. Do not set `PAYOS_DRIVER=mock` against the persistent dev database; the mock is for automated verification on `threadline_store_test` only. Do not use the test database for a manual provider transaction.
+
+For a deliberate real provider check, use the dev database and only continue after reviewing the exact preview total:
 
 1. In Admin, set one active product variant to **2,000₫** and ensure its stock is available. The checkout total is 2,000₫ plus the configured shipping fee (and any applicable discount), so verify the payment amount against the displayed order total, not the unit price alone.
 2. In the ignored local `backend/.env`, select the real driver and configure the three PayOS credentials `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, and `PAYOS_CHECKSUM_KEY`. Set both `PAYOS_RETURN_URL` and `PAYOS_CANCEL_URL` to `http://127.0.0.1:<frontend-port>/account/orders/{orderId}/payment?source=payos`; the backend substitutes the literal `{orderId}` before signing the request. Never copy credentials into tracked docs or source.
-3. Start a local HTTP tunnel to the dev API, then register its public URL plus `/api/v1/payments/payos/webhook` as the PayOS webhook endpoint. The browser return/cancel URLs stay on the local frontend; only the webhook needs a public tunnel URL. Keep the tunnel and local API running only for this manual run.
-4. Checkout the 2,000₫ variant with PayOS, complete the provider payment, then confirm that the verified webhook changes payment status while the order fulfillment status remains unchanged. Check customer and Admin payment history for the matching attempt/event.
+3. Start the local dev API on `127.0.0.1:18080` as described below. In another terminal, expose only that API port with a temporary HTTP tunnel. Cloudflare Quick Tunnel command: `cloudflared tunnel --url http://127.0.0.1:18080`; the command prints a temporary `https://<name>.trycloudflare.com` address. The equivalent ngrok command is `ngrok http 18080`. Register the printed public URL plus `/api/v1/payments/payos/webhook` as the PayOS webhook endpoint. The browser return/cancel URLs stay on the local frontend; only the webhook needs a public tunnel URL. Keep the tunnel and local API running only for this manual run. See [Cloudflare Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) and [ngrok HTTP endpoints](https://ngrok.com/docs/gateway/endpoints/http) for the official command forms.
+4. Submit one PayOS checkout only if you intend to make a real charge, and verify the amount on the provider page matches the exact preview `total_amount`. Complete the provider payment, then confirm that the verified webhook changes payment status while the order fulfillment status remains unchanged. Check customer and Admin payment history for the matching attempt/event.
+
+To start the dev API for the tunnel, use the local dev environment and keep the persistent `.env` pointed at `threadline_store`:
+
+```powershell
+$public = (Resolve-Path backend/public).Path
+php -S 127.0.0.1:18080 -t $public (Join-Path $public 'index.php')
+```
 
 After a real payment, rollback means disabling PayOS/new checkout traffic and reverting application code only after preserving database rows. Keep the order, attempt, and provider events for reconciliation; do not reset/drop tables, delete history, or roll back migration 004. Resolve a provider-confirmed late/duplicate payment through provider operations and staff reconciliation; never restore inventory or issue a refund merely because code was reverted. Maintain a database backup and a forward-compatible schema/code rollback plan before production enablement.
 

@@ -37,6 +37,9 @@ final readonly class PaymentService
     {
         $order = $this->payments->order($orderId);
         if ($order === null) throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+        if (!PaymentRules::isIntegerVndAmount((string) $order['total_amount'])) {
+            throw new ApiException(422, 'INVALID_PAYMENT_AMOUNT', 'Tổng tiền PayOS phải là số nguyên đồng Việt Nam.');
+        }
         if ($order['payment_method'] !== 'payos' || !PaymentRules::canSettleOrder($order['order_status'], $order['payment_status'])) {
             throw new ApiException(409, 'INVALID_PAYMENT_STATE', 'Đơn hàng không thể bắt đầu thanh toán PayOS.');
         }
@@ -106,11 +109,14 @@ final readonly class PaymentService
                 $this->settleLookup($last, $provider);
                 return $this->payments->paymentData($orderId);
             }
+            if ($provider['exists'] && !$this->matchesProviderIdentity($last, $provider)) {
+                throw new ApiException(409, 'PAYMENT_MISMATCH', 'Dữ liệu thanh toán không khớp đơn hàng.');
+            }
             if ($provider['exists'] && in_array($provider['status'], ['cancelled', 'expired'], true)) {
                 $this->reconcile($last);
                 throw new ApiException(409, 'INVALID_PAYMENT_STATE', 'Liên kết PayOS đã kết thúc; hãy tạo đơn hàng mới.');
             }
-            if ($provider['exists'] && !in_array($provider['status'], ['failed', 'cancelled', 'expired'], true)) {
+            if (!PaymentRules::isVerifiedTerminalNonPaid($provider)) {
                 throw new ApiException(503, 'PAYMENT_PROVIDER_UNAVAILABLE', 'Chưa thể xác định trạng thái thanh toán.');
             }
             $this->payments->transaction(function () use ($orderId, $last): void {
@@ -136,6 +142,9 @@ final readonly class PaymentService
             throw new ApiException(409, 'INVALID_PAYMENT_STATE', 'Phiên thanh toán không còn hiệu lực.');
         }
         $provider = $this->lookup($attempt);
+        if (!$provider['exists']) {
+            throw new ApiException(503, 'PAYMENT_PROVIDER_UNAVAILABLE', 'Chưa thể xác minh trạng thái thanh toán.');
+        }
         if ($provider['settled']) {
             if (!PaymentRules::matchesSuccessfulLookup($attempt, $provider)) {
                 throw new ApiException(409, 'PAYMENT_MISMATCH', 'Dữ liệu thanh toán không khớp đơn hàng.');
@@ -241,8 +250,8 @@ final readonly class PaymentService
                 if (PaymentRules::matchesSuccessfulLookup($attempt, $provider)) $this->settleLookup($attempt, $provider);
                 continue;
             }
-            if ($provider['exists'] && !$this->matchesProviderIdentity($attempt, $provider)) continue;
-            if ($provider['exists'] && !in_array($provider['status'], ['pending', 'cancelled', 'expired'], true)) continue;
+            if (!$provider['exists'] || !$this->matchesProviderIdentity($attempt, $provider)
+                || !in_array($provider['status'], ['pending', 'failed', 'cancelled', 'expired'], true)) continue;
             if ($provider['exists'] && $provider['status'] === 'pending') {
                 try {
                     $cancelled = $this->gateway->cancel((int) $attempt['payos_order_code'], 'Payment expired');
@@ -269,12 +278,22 @@ final readonly class PaymentService
 
     private function createProviderLink(array $order, array $attempt): array
     {
+        $claimed = $this->payments->transaction(function () use ($attempt): bool {
+            $this->payments->order($attempt['order_id'], null, true);
+            $locked = $this->payments->byCode($attempt['payos_order_code'], true);
+            return $locked !== null && $locked['status'] === 'pending'
+                && $this->payments->claimCreate((string) $locked['id']);
+        });
+        if (!$claimed) {
+            return $this->payments->presentAttempt($this->payments->latest((string) $order['id']) ?? $attempt);
+        }
         $expiry = (int) $attempt['expires_at_epoch'];
+        $orderSuffix = substr((string) preg_replace('/[^A-Za-z0-9]/', '', (string) $order['order_code']), -4);
         try {
             $response = $this->gateway->createCheckout([
                 'orderCode' => (int) $attempt['payos_order_code'],
                 'amount' => intdiv(CheckoutRules::moneyToMinorUnits($attempt['amount']), 100),
-                'description' => substr('Order ' . $order['order_code'], 0, 25),
+                'description' => 'Order' . str_pad($orderSuffix, 4, '0', STR_PAD_LEFT),
                 'returnUrl' => $this->orderReturnUrl($this->returnUrl, (string) $order['id']),
                 'cancelUrl' => $this->orderReturnUrl($this->cancelUrl, (string) $order['id']),
                 'expiredAt' => $expiry,
@@ -293,7 +312,7 @@ final readonly class PaymentService
             $this->payments->order($attempt['order_id'], null, true);
             $locked = $this->payments->byCode($attempt['payos_order_code'], true);
             if ($locked !== null && $locked['status'] === 'pending') {
-                $this->payments->updateLink((string) $locked['id'], $response['linkId'], $response['checkoutUrl'], $response['qrCode'], $response['expiry']);
+                $this->payments->updateLink((string) $locked['id'], $response['linkId'], $response['checkoutUrl'], $response['qrCode'], $response['expiry'] ?? null);
             }
         });
         return $this->payments->presentAttempt($this->payments->latest((string) $attempt['order_id']) ?? $attempt);
@@ -308,7 +327,7 @@ final readonly class PaymentService
                 throw new ApiException(409, 'PAYMENT_MISMATCH', 'Dữ liệu thanh toán không khớp đơn hàng.');
             }
             $this->settleLookup($attempt, $provider);
-        } elseif (in_array($provider['status'], ['cancelled', 'expired', 'failed'], true)) {
+        } elseif (PaymentRules::isVerifiedTerminalNonPaid($provider)) {
             if (!$this->matchesProviderIdentity($attempt, $provider)) {
                 throw new ApiException(409, 'PAYMENT_MISMATCH', 'Dữ liệu thanh toán không khớp đơn hàng.');
             }
@@ -393,10 +412,11 @@ final readonly class PaymentService
     private function matchesProviderIdentity(array $attempt, array $provider): bool
     {
         $providerLink = $provider['linkId'] ?? null;
-        return ($provider['reference'] ?? null) === (int) $attempt['payos_order_code']
+        return PaymentRules::isIntegerVndAmount((string) $attempt['amount'])
+            && ($provider['reference'] ?? null) === (int) $attempt['payos_order_code']
             && ($provider['amount'] ?? null) === intdiv(CheckoutRules::moneyToMinorUnits($attempt['amount']), 100)
-            && is_string($providerLink) && $providerLink !== ''
-            && ($attempt['payment_link_id'] === null || hash_equals((string) $attempt['payment_link_id'], $providerLink));
+            && ($providerLink === null || (is_string($providerLink) && $providerLink !== ''))
+            && ($attempt['payment_link_id'] === null || (is_string($providerLink) && hash_equals((string) $attempt['payment_link_id'], $providerLink)));
     }
 
     private function orderReturnUrl(string $baseUrl, string $orderId): string

@@ -66,6 +66,9 @@ final readonly class CheckoutService
                     'total_amount' => $data['total_amount'],
                 ]);
             }
+            if ($paymentMethod === 'payos' && !\App\Modules\Payment\Service\PaymentRules::isIntegerVndAmount($data['total_amount'])) {
+                throw new ValidationException(['payment_method' => ['Tổng tiền PayOS phải là số nguyên đồng Việt Nam.']]);
+            }
             $orderId = $this->repository->createOrder(
                 $userId,
                 $data['address'],

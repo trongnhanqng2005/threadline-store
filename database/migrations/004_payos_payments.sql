@@ -12,6 +12,7 @@ CREATE TABLE `payments` (
     `amount` DECIMAL(12,2) NOT NULL,
     `status` ENUM('pending', 'paid', 'cancelled', 'expired', 'failed') NOT NULL DEFAULT 'pending',
     `expires_at` TIMESTAMP NOT NULL,
+    `create_claimed_at` TIMESTAMP NULL,
     `paid_at` TIMESTAMP NULL,
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
