@@ -9,7 +9,7 @@ async function signInAdmin(page: import("@playwright/test").Page) {
   await page.getByLabel("Email").fill("admin@threadline.local");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("ThreadlineDemo!2026");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
-  await expect(page).toHaveURL(/\/account$/);
+  await expect(page).toHaveURL(/\/admin\/orders$/);
 }
 
 test("catalog routes require staff and admin can create, edit, filter, and deactivate a product", async ({ page }) => {

@@ -18,6 +18,7 @@
 - A known size with zero stock remains selectable so SKU, price, and stock facts can be read. Show it crossed out with a textual “Hết hàng” state; disable purchase while its stock is zero.
 - A truly inactive/unavailable size is crossed out, semantically disabled, and labeled “Không khả dụng”. Stock status must not be conveyed by color alone.
 - Keep the add-to-cart action truthful to currently available application behavior and selected variant state; it stays disabled when the selected variant is out of stock.
+- For staff/admin, disable add-to-cart and show the exact explanation “Tài khoản quản trị không dùng giỏ hàng khách hàng”. If the API returns 403, show that authorization explanation separately from 409 stock conflicts.
 
 ## Gallery rules
 
@@ -28,3 +29,9 @@
 ## CLI interpretation
 
 The page query returned a generic Hero + Features + CTA pattern and a Rubik/Nunito Sans pairing. Those are not adopted. The detail page follows the existing product/variant API and the shared editorial system; product facts and variant controls take priority over a generic marketing hero.
+
+## UX evidence for purchase feedback
+
+- CLI UX query `disabled purchase button error feedback` returned clear nearby error feedback and recovery guidance; retain visible disabled feedback for staff/admin and distinguish API authorization from stock conflict.
+- CLI React query `React async mutation error status` supports catching async errors and surfacing their distinct statuses.
+- Acceptance: staff/admin cannot activate add-to-cart and see the exact message above; a 403 shows the same authorization message, a 409 identifies stock change, and other failures remain retryable without being described as stock errors.

@@ -50,6 +50,7 @@ Cây trên mô tả cấu trúc đích khi triển khai các feature. Khung hi�
 
 - Storefront dùng `StorefrontLayout` cho catalog, cart, checkout và account.
 - Admin dùng prefix `/admin/*`, `AdminLayout` và route guard phía client. `ProtectedRoute` yêu cầu authenticated principal; `RoleRoute` giới hạn role `staff`/`admin` theo route.
+- Sau đăng nhập, Staff/Admin mặc định vào `/admin/orders`; đường dẫn `next` hợp lệ dưới `/admin/` được giữ lại. Customer tiếp tục vào `/account` hoặc đường dẫn `/account/...` được yêu cầu. Trang hồ sơ hiển thị nhãn vai trò `Khách hàng`, `Nhân viên` hoặc `Quản trị viên`; Staff/Admin không thấy liên kết sổ địa chỉ và đơn mua của khách.
 - Route guard chỉ điều hướng UX; mọi API admin vẫn phải chạy `AuthMiddleware` + `RbacMiddleware` ở backend.
 - Checkout và account yêu cầu Customer; Guest vẫn xem catalog/public policy theo `FR-CUS-02`, `FR-CUS-03`, `FR-CUS-10`.
 
@@ -77,6 +78,7 @@ React Query quản lý dữ liệu API; state cục bộ UI (drawer, selected ta
 
 - Guest cart lưu tối thiểu product-variant identifier và quantity trong `localStorage`; không coi giá cục bộ là nguồn tính tiền (`BR-02`).
 - Khi Customer đăng nhập, app gửi guest cart tới API merge/sync use case, sau đó tải lại giỏ server; quy tắc merge duplicate, tồn thiếu và variant ngừng bán cần được mô tả trong API contract.
+- Staff/Admin không dùng giỏ hàng khách hàng: nút thêm vào giỏ trên trang sản phẩm bị vô hiệu hóa và `/cart` không hiển thị các dòng hàng của customer cart.
 - Sau khi đồng bộ thành công, xóa bản guest cart hoặc thay bằng bản chuẩn hóa theo response server. Checkout luôn đọc giá/tồn từ backend.
 
 ## Tiền tệ

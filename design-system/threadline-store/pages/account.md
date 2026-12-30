@@ -12,6 +12,7 @@
 
 ## Profile
 
+- Show the authenticated role as “Khách hàng”, “Nhân viên”, or “Quản trị viên”. Staff/admin can view and update their own profile; customer address and order navigation remains customer-only.
 - Present the current full name, email, and optional phone in a simple form with visible labels. The email is editable under the API contract; do not imply that it is verified.
 - Provide one clear save button. Keep edits in the form while a request is pending or after a recoverable error. Show each field error beside and associated with its input; duplicate-email/phone errors belong near the matching input. When submission produces multiple validation errors, show a linked summary before the fields and keep every inline error visible, set `aria-invalid`, and move focus to the summary. Summary links move focus to the matching field. For one invalid field, focus that field directly.
 - Distinguish loading, saved, validation, API failure, and locked-account states with text and accessible status semantics.
@@ -38,3 +39,9 @@
 ## CLI reconciliation
 
 The `ui-ux-pro-max` aggregate search returned a trust/corporate pattern, navy/green colors, and Poppins/Open Sans. Those recommendations conflict with the approved Threadline MASTER and are not adopted. The useful minimalist layout and accessible state guidance is represented above; all other decisions inherit MASTER.
+
+## UX evidence for profile role access
+
+- CLI UX query `accessible role status profile authorization` returned native button/state semantics, submission feedback, and accessible names. The profile role is therefore visible text, and save/error state remains text announced through status/alert semantics.
+- CLI React query `React auth redirect role state` supports keeping role in the existing app-wide auth context while displaying it in the profile.
+- Acceptance: role text matches the authenticated role; staff/admin can save their own profile; address/order links are absent for staff/admin; focus and field errors retain the form behavior above.

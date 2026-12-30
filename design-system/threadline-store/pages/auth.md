@@ -20,7 +20,7 @@
 - Keep submit full-width and at least 44px high. Show a concise pending label (“Đang đăng nhập…” / “Đang tạo tài khoản…”), disabled semantics, and prevent duplicate submission. Keep all entered values after a recoverable failure.
 - Show each field validation error beside its field and associate it with that input using `aria-describedby`; set `aria-invalid`. For multiple field errors, show a linked summary before the fields, retain every inline error, and focus the summary after submit. Summary links move focus to their matching field. For one invalid field, focus that field. Do not move focus while the user is typing.
 - Keep API failure groups distinct and actionable: `422` validation beside the affected fields; `409` duplicate email/phone beside that field; `401` invalid credentials as one neutral “Email hoặc mật khẩu không đúng” message; `403` locked/forbidden access with the API’s account-safe message; `503` temporary service/database unavailability with a retry-later message; unexpected `500` server failure with a clear retry message; network/fetch failure with a connection message. Do not present an HTTP/server failure as invalid input, and do not clear values after recoverable failures. Announce form-level errors using an accessible alert/status semantic.
-- On successful login or registration, store the returned session according to `remember_me` and continue to the requested account route. Registration role remains customer and is not user-selectable. Do not add password-reset UI in this slice.
+- On successful login or registration, store the returned session according to `remember_me`. Customers continue to a safe requested `/account` route or `/account`; staff/admin continue to a safe requested `/admin/...` route or `/admin/orders`. Registration role remains customer and is not user-selectable. Do not add password-reset UI in this slice.
 
 ## UX acceptance checklist for implementation review
 
@@ -33,6 +33,7 @@
 - [ ] Submit one and several invalid fields. Confirm inline `aria-describedby`/`aria-invalid`, linked summary for multiple errors, correct focus placement, and no focus jump during typing.
 - [ ] Exercise invalid credentials (`401`), locked/forbidden (`403`), duplicate email/phone (`409`), validation (`422`), database/service outage (`503`), unexpected server (`500`), and offline/network rejection. Confirm distinct Vietnamese feedback, preserved input, and retry behavior where applicable.
 - [ ] Check idle, pending, API failure, and successful navigation states; pending cannot submit twice, text remains visible, and layout does not jump. Check reduced-motion behavior and contrast using inherited MASTER tokens.
+- [ ] Verify customer `next=/account/...` is preserved after login; staff/admin default to `/admin/orders` and retain safe `/admin/...` deep links.
 
 ## CLI searches and reconciliation
 
