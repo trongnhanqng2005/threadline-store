@@ -133,7 +133,8 @@ $env:DB_DATABASE = 'threadline_store_test'
 $env:DB_USERNAME = Read-Host 'Username app account chỉ có quyền trên threadline_store_test'
 $testDbPassword = Read-Host 'Password test database' -AsSecureString
 $env:DB_PASSWORD = [System.Net.NetworkCredential]::new('', $testDbPassword).Password
-$env:HEALTH_TEST_BASE_URL = 'http://127.0.0.1:18083'
+# Do not set HEALTH_TEST_BASE_URL in the secondary server process; it must
+# remain unset here because the PHPUnit runner uses the primary server on 18082.
 $public = (Resolve-Path backend/public).Path
 $router = (Resolve-Path backend/tests/support/test-router.php).Path
 php -S 127.0.0.1:18083 -t $public $router

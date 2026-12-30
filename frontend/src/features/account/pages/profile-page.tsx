@@ -104,6 +104,7 @@ export function ProfilePage() {
           <header className="mb-8">
             <h2 className="font-display text-2xl leading-tight tracking-tight sm:text-3xl">Hồ sơ cá nhân</h2>
             <p className="mt-2 text-sm text-muted-foreground">Cập nhật thông tin liên hệ của bạn.</p>
+            <p className="mt-3 text-sm">Vai trò: <span className="font-medium">{auth.user?.role_code === "admin" ? "Quản trị viên" : auth.user?.role_code === "staff" ? "Nhân viên" : "Khách hàng"}</span></p>
           </header>
           {notice ? <p role="status" className="mb-5 border-y border-border-subtle py-3 text-sm">{notice}</p> : null}
           <form noValidate onSubmit={submit} className="space-y-5">

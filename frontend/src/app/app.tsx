@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { StorefrontLayout } from "@/components/layout/storefront-layout";
 import { CatalogPage } from "@/features/catalog/pages/catalog-page";
 import { HomePage } from "@/features/catalog/pages/home-page";
@@ -12,6 +13,14 @@ import { CheckoutPage } from "@/features/cart/pages/checkout-page";
 import { OrdersPage } from "@/features/cart/pages/orders-page";
 import { OrderDetailPage } from "@/features/cart/pages/order-detail-page";
 import { AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage, AdminProductsPlaceholder } from "@/features/admin/admin-pages";
+
+function AdminRootRedirect() {
+  useEffect(() => {
+    window.location.replace("/admin/orders");
+  }, []);
+
+  return <p role="status" className="py-16 text-center text-sm text-muted-foreground">Đang mở quản lý đơn hàng…</p>;
+}
 
 export function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -29,6 +38,7 @@ export function App() {
   if (path === "/cart") return <CartPage />;
   if (path === "/checkout") return <ProtectedRoute customerOnly><CheckoutPage /></ProtectedRoute>;
   if (path === "/account/orders") return <ProtectedRoute customerOnly><OrdersPage /></ProtectedRoute>;
+  if (path === "/admin") return <ProtectedRoute staffOnly><AdminRootRedirect /></ProtectedRoute>;
   if (path === "/admin/orders") return <ProtectedRoute staffOnly><AdminOrdersPage /></ProtectedRoute>;
   if (path === "/admin/orders" || path.startsWith("/admin/orders/")) {
     if (path === "/admin/orders") return <ProtectedRoute staffOnly><AdminOrdersPage /></ProtectedRoute>;

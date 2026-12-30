@@ -17,8 +17,13 @@ const fieldLabels: Record<string, string> = {
   password: "Mật khẩu",
 };
 
-function accountDestination() {
+function authDestination(roleCode: string | undefined) {
   const requested = new URLSearchParams(window.location.search).get("next");
+  if (roleCode === "admin" || roleCode === "staff") {
+    return requested === "/admin" || requested?.startsWith("/admin/")
+      ? requested === "/admin" ? "/admin/orders" : requested
+      : "/admin/orders";
+  }
   return requested === "/account" || requested?.startsWith("/account/")
     ? requested
     : "/account";
@@ -52,8 +57,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const fields = mode === "register" ? ["full_name", "email", "phone", "password"] : ["email", "password"];
 
   useEffect(() => {
-    if (auth.status === "authenticated") window.location.replace(accountDestination());
-  }, [auth.status]);
+    if (auth.status === "authenticated") window.location.replace(authDestination(auth.user?.role_code));
+  }, [auth.status, auth.user?.role_code]);
 
   useEffect(() => {
     if (!focusTarget) return;

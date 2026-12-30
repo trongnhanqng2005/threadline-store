@@ -49,6 +49,7 @@ Hai capability nghiệp vụ có thể kiểm thử riêng. Thứ tự đề xu�
 ### 4.1 Phân quyền và layout
 
 - Route UI dùng prefix `/admin/*`, `AdminLayout` và route guard cho role `staff` hoặc `admin`.
+- Login của Staff/Admin mặc định chuyển đến `/admin/orders`; `next` chỉ được giữ lại khi trỏ tới `/admin` hoặc một route `/admin/...`. Profile hiển thị nhãn vai trò tiếng Việt; account nav của Staff/Admin không liên kết đến địa chỉ và đơn mua customer.
 - Tất cả API admin vẫn xác minh JWT Bearer và RBAC phía server. Client guard chỉ hỗ trợ điều hướng UI.
 - Staff/Admin dùng chung quyền cho toàn bộ thao tác trong lát cắt.
 - Desktop hiển thị sidebar điều hướng. Mobile có menu điều hướng có nhãn.

@@ -92,9 +92,10 @@ export function ProductDetailPage({ slug }: { slug: string }) {
     return items;
   }, []);
   const selectedCanPurchase = selectedVariant ? canPurchase(selectedVariant) : false;
+  const staffAccount = auth.status === "authenticated" && ["staff", "admin"].includes(auth.user?.role_code ?? "");
 
   async function addSelectedVariant() {
-    if (!selectedVariant || !selectedCanPurchase) return;
+    if (!selectedVariant || !selectedCanPurchase || staffAccount) return;
     setAdding(true);
     setAddMessage(null);
     setAddError(null);
@@ -113,8 +114,14 @@ export function ProductDetailPage({ slug }: { slug: string }) {
         observeCartPrice(String(selectedVariant.id), selectedVariant.price);
       }
       setAddMessage("Đã thêm sản phẩm vào giỏ hàng.");
-    } catch {
-      setAddError("Chưa thể thêm sản phẩm. Tồn kho có thể vừa thay đổi, hãy thử lại.");
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        setAddError("Tài khoản quản trị không dùng giỏ hàng khách hàng");
+      } else if (error instanceof ApiError && error.status === 409) {
+        setAddError("Tồn kho vừa thay đổi. Hãy kiểm tra biến thể rồi thử lại.");
+      } else {
+        setAddError("Chưa thể thêm sản phẩm. Vui lòng thử lại.");
+      }
     } finally {
       setAdding(false);
     }
@@ -252,10 +259,11 @@ export function ProductDetailPage({ slug }: { slug: string }) {
               </div>
             </dl>
 
-            <button type="button" disabled={!selectedCanPurchase || adding} onClick={() => void addSelectedVariant()} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-[var(--color-ink-600)] disabled:cursor-not-allowed disabled:bg-secondary disabled:text-foreground">
+            <button type="button" aria-describedby={staffAccount ? "admin-cart-unavailable" : undefined} disabled={!selectedCanPurchase || adding || staffAccount} onClick={() => void addSelectedVariant()} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 bg-primary px-6 text-sm font-semibold text-primary-foreground transition-colors hover:bg-[var(--color-ink-600)] disabled:cursor-not-allowed disabled:bg-secondary disabled:text-foreground">
               {adding ? "Đang thêm…" : !selectedVariant?.is_active ? "Không khả dụng" : selectedVariant.stock_quantity === 0 ? "Tạm hết hàng" : "Thêm vào giỏ hàng"}
-              {selectedCanPurchase ? <ArrowRight aria-hidden="true" className="size-4" /> : null}
+              {selectedCanPurchase && !staffAccount ? <ArrowRight aria-hidden="true" className="size-4" /> : null}
             </button>
+            {staffAccount ? <p id="admin-cart-unavailable" role="status" className="mt-3 text-center text-sm text-muted-foreground">Tài khoản quản trị không dùng giỏ hàng khách hàng</p> : null}
             {addMessage ? <p role="status" className="mt-3 text-center text-sm">{addMessage} <a href="/cart" className="font-medium underline underline-offset-4">Xem giỏ hàng</a></p> : null}
             {addError ? <p role="alert" className="mt-3 text-center text-sm text-destructive">{addError}</p> : null}
             {!selectedCanPurchase && !addError ? <p className="mt-3 text-center text-sm leading-relaxed text-muted-foreground">Biến thể này hiện chưa thể đặt mua.</p> : null}
