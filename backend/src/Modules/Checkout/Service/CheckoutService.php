@@ -8,12 +8,13 @@ use App\Core\Exception\ApiException;
 use App\Core\Exception\ValidationException;
 use App\Core\Validation\CharacterLength;
 use App\Modules\Checkout\Repository\CheckoutRepository;
+use App\Modules\Payment\Service\PaymentService;
 
 final readonly class CheckoutService
 {
     private const ORDER_STATUSES = ['pending', 'preparing', 'cancel_requested', 'shipping', 'delivered', 'cancelled'];
 
-    public function __construct(private CheckoutRepository $repository, private string $quoteSecret)
+    public function __construct(private CheckoutRepository $repository, private string $quoteSecret, private ?PaymentService $payments = null)
     {
         if (strlen($quoteSecret) < 32) {
             throw new \RuntimeException('Checkout quote secret must contain at least 32 bytes.');
@@ -32,11 +33,18 @@ final readonly class CheckoutService
 
     public function createOrder(string $userId, array $input): array
     {
-        $this->rejectUnknown($input, ['address_id', 'quote_token', 'customer_note']);
+        $this->rejectUnknown($input, ['address_id', 'quote_token', 'customer_note', 'payment_method']);
         $addressId = $this->id($input['address_id'] ?? null, 'address_id');
         $quoteToken = $input['quote_token'] ?? null;
         $note = $input['customer_note'] ?? null;
+        $paymentMethod = $input['payment_method'] ?? 'cod';
         $errors = [];
+        if (!is_string($paymentMethod) || !in_array($paymentMethod, ['cod', 'payos'], true)) {
+            $errors['payment_method'][] = 'payment_method không hợp lệ.';
+        }
+        if ($paymentMethod === 'payos' && $this->payments === null) {
+            throw new ApiException(503, 'PAYMENT_UNAVAILABLE', 'Thanh toán PayOS hiện chưa khả dụng.');
+        }
         if (!is_string($quoteToken) || preg_match('/^[a-f0-9]{64}$/', $quoteToken) !== 1) {
             $errors['quote_token'][] = 'quote_token là bắt buộc và không hợp lệ.';
         }
@@ -47,7 +55,7 @@ final readonly class CheckoutService
             throw new ValidationException($errors);
         }
 
-        return $this->repository->transaction(function () use ($userId, $addressId, $quoteToken, $note): array {
+        $order = $this->repository->transaction(function () use ($userId, $addressId, $quoteToken, $note, $paymentMethod): array {
             $data = $this->checkoutData($userId, $addressId, true);
             $current = $this->quoteToken($data);
             if (!hash_equals($current, $quoteToken)) {
@@ -64,9 +72,14 @@ final readonly class CheckoutService
                 $data['items'],
                 $data + ['cart_id' => $data['cart']['id']],
                 $note,
+                $paymentMethod,
             );
             return $this->serializeOrder($this->repository->order($orderId, $userId) ?? []);
         });
+        if ($paymentMethod === 'payos') {
+            $order['payment'] = $this->payments->start((string) $order['id']);
+        }
+        return $order;
     }
 
     public function listOrders(string $userId, array $query): array
@@ -259,6 +272,7 @@ final readonly class CheckoutService
             'id' => (string) $row['id'],
             'order_code' => $row['order_code'],
             'order_status' => $row['order_status'],
+            'payment_method' => $row['payment_method'],
             'payment_status' => $row['payment_status'],
             'total_amount' => $row['total_amount'],
             'created_at' => $this->formatTimestamp($row['created_at_epoch']),

@@ -1,0 +1,175 @@
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, CircleCheck, Clock3, RefreshCw, X } from "lucide-react";
+import { StorefrontLayout } from "@/components/layout/storefront-layout";
+import { AccountLayout } from "@/features/account/components/account-layout";
+import { cancelOrderPayment, checkOrderPayment, getOrderPayment, retryOrderPayment } from "@/features/cart/api";
+import { ApiError } from "@/lib/api-client";
+import { formatVnd } from "@/lib/formatters";
+import type { OrderPayment } from "@/types/api";
+
+const paymentLabels: Record<string, string> = {
+  unpaid: "Chưa thanh toán",
+  paid: "Đã thanh toán",
+  pending: "Đang chờ thanh toán",
+  failed: "Thanh toán chưa hoàn tất",
+  cancelled: "Đã hủy thanh toán",
+  expired: "Phiên thanh toán đã hết hạn",
+};
+
+function paymentError(error: unknown) {
+  if (error instanceof ApiError && error.status === 404) return "Không tìm thấy đơn hàng hoặc bạn không có quyền xem.";
+  if (error instanceof ApiError && error.status === 409) return "Trạng thái thanh toán đã thay đổi. Hãy tải lại thông tin đơn hàng.";
+  if (error instanceof ApiError && error.status === 503) return "Chưa thể xác minh với cổng thanh toán. Đơn hàng vẫn giữ nguyên trạng thái; hãy thử kiểm tra lại.";
+  return "Chưa thể tải thông tin thanh toán. Vui lòng thử lại.";
+}
+
+function countdown(expiresAt: string | null, now: number) {
+  if (!expiresAt) return null;
+  const seconds = Math.max(0, Math.floor((new Date(expiresAt).getTime() - now) / 1000));
+  return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function PaymentPageContent({ orderId }: { orderId: string }) {
+  const queryClient = useQueryClient();
+  const [now, setNow] = useState(Date.now());
+  const [actionPending, setActionPending] = useState<"check" | "retry" | "cancel" | null>(null);
+  const [actionError, setActionError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
+  const [qrImage, setQrImage] = useState("");
+  const isReturn = new URLSearchParams(window.location.search).get("source") === "payos";
+  const returnCheckStarted = useRef<string | null>(null);
+  const paymentQuery = useQuery({
+    queryKey: ["order-payment", orderId],
+    queryFn: ({ signal }) => getOrderPayment(orderId, signal),
+    retry: false,
+    refetchInterval: (query) => {
+      const payment = query.state.data;
+      const current = payment?.attempts[0];
+      return payment?.payment_status === "unpaid" && current?.status === "pending" ? 8000 : false;
+    },
+  });
+  const payment = paymentQuery.data;
+  const attempt = payment?.attempts[0];
+  const timer = countdown(attempt?.expires_at ?? null, now);
+  const terminal = payment?.payment_status === "paid" || ["cancelled", "expired", "failed"].includes(attempt?.status ?? "");
+
+  useEffect(() => {
+    if (!isReturn || !payment || returnCheckStarted.current === orderId) return;
+    returnCheckStarted.current = orderId;
+    void checkOrderPayment(orderId)
+      .then((next) => queryClient.setQueryData(["order-payment", orderId], next))
+      .catch(() => setActionError("Chưa thể xác minh với cổng thanh toán. Trạng thái hiện tại vẫn là dữ liệu đã nhận từ máy chủ; hãy thử kiểm tra lại."));
+  }, [isReturn, orderId, payment, queryClient]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    let current = true;
+    if (!attempt?.qr_code || terminal) {
+      setQrImage("");
+      return () => { current = false; };
+    }
+    void import("qrcode").then(({ default: QRCode }) => QRCode.toDataURL(attempt.qr_code!, { errorCorrectionLevel: "M", margin: 1, width: 240 }))
+      .then((dataUrl) => { if (current) setQrImage(dataUrl); })
+      .catch(() => { if (current) setQrImage(""); });
+    return () => { current = false; };
+  }, [attempt?.qr_code, terminal]);
+
+  async function runAction(kind: "check" | "retry" | "cancel") {
+    if (actionPending) return;
+    if (kind === "cancel" && !window.confirm("Hủy đơn hàng và phiên thanh toán này?")) return;
+    setActionPending(kind);
+    setActionError("");
+    setActionNotice("");
+    try {
+      let next: OrderPayment;
+      if (kind === "check") next = await checkOrderPayment(orderId);
+      else if (kind === "retry") next = await retryOrderPayment(orderId);
+      else next = await cancelOrderPayment(orderId);
+      queryClient.setQueryData(["order-payment", orderId], next);
+      setActionNotice(kind === "cancel"
+        ? next.order_status === "cancelled" ? "Đã hủy đơn hàng và phiên thanh toán." : next.payment_status === "paid" ? "Thanh toán đã được xác nhận. Đơn hàng chưa bị hủy." : "Máy chủ chưa xác nhận hủy đơn hàng. Hãy kiểm tra trạng thái mới."
+        : kind === "retry" ? "Đã cập nhật phiên thanh toán." : "Đã cập nhật trạng thái từ máy chủ.");
+    } catch (error) {
+      if (kind === "cancel") {
+        try {
+          const latest = await getOrderPayment(orderId);
+          queryClient.setQueryData(["order-payment", orderId], latest);
+          if (latest.payment_status === "paid") {
+            setActionNotice("Thanh toán đã được xác nhận trước khi hủy. Đơn hàng chưa bị hủy.");
+          } else {
+            setActionError(paymentError(error));
+          }
+        } catch {
+          setActionError(paymentError(error));
+        }
+      } else {
+        setActionError(paymentError(error));
+      }
+    } finally {
+      setActionPending(null);
+    }
+  }
+
+  return (
+    <StorefrontLayout>
+      <AccountLayout active="orders">
+        <a href={`/account/orders/${encodeURIComponent(orderId)}`} className="inline-flex min-h-11 items-center gap-2 text-sm underline underline-offset-4">← Chi tiết đơn hàng</a>
+        {paymentQuery.isPending ? <p role="status" className="py-8 text-sm text-muted-foreground">Đang kiểm tra trạng thái thanh toán…</p> : null}
+        {paymentQuery.isError ? <div role="alert" className="mt-5 border-y border-border-subtle py-6"><p>{paymentError(paymentQuery.error)}</p><button type="button" onClick={() => void paymentQuery.refetch()} className="mt-3 inline-flex min-h-11 items-center gap-2 border border-input px-4 text-sm"><RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />Thử lại</button></div> : null}
+        {payment ? (
+          <article className="mt-5 min-w-0">
+            <header className="border-y border-border-subtle py-5">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">THANH TOÁN PAYOS</p>
+              <h2 className="mt-2 break-words font-display text-2xl leading-tight sm:text-3xl">Đơn hàng {payment.order_id}</h2>
+              <p className="mt-3 inline-flex items-center gap-2 text-sm font-medium" aria-live="polite">
+                {payment.payment_status === "paid" ? <CircleCheck size={18} strokeWidth={1.5} aria-hidden="true" /> : <Clock3 size={18} strokeWidth={1.5} aria-hidden="true" />}
+                {paymentLabels[payment.payment_status] ?? "Trạng thái đang được cập nhật"}
+              </p>
+            </header>
+
+            {actionError ? <p role="alert" className="mt-5 border border-destructive px-4 py-3 text-sm">{actionError}</p> : null}
+            {actionNotice ? <p role="status" className="mt-5 border-y border-border-subtle py-3 text-sm">{actionNotice}</p> : null}
+
+            {attempt ? (
+              <section className="mt-7 grid min-w-0 gap-8 md:grid-cols-[minmax(0,1fr)_15rem] md:items-start">
+                <div className="min-w-0">
+                  <h3 className="text-lg font-semibold">Thông tin thanh toán</h3>
+                  <dl className="mt-4 grid gap-3 border-y border-border-subtle py-4 text-sm sm:grid-cols-2">
+                    <div><dt className="text-muted-foreground">Số tiền</dt><dd className="mt-1 font-semibold tabular-nums">{formatVnd(Number(attempt.amount))}</dd></div>
+                    <div><dt className="text-muted-foreground">Mã tham chiếu</dt><dd className="mt-1 break-all font-medium tabular-nums">{attempt.reference}</dd></div>
+                    <div><dt className="text-muted-foreground">Phiên thanh toán</dt><dd className="mt-1">{paymentLabels[attempt.status] ?? "Đang cập nhật"}</dd></div>
+                    <div><dt className="text-muted-foreground">Thời gian còn lại</dt><dd className="mt-1 font-medium tabular-nums">{timer ?? "Không có thời hạn"}</dd></div>
+                  </dl>
+                  {timer === "00:00" && attempt.status === "pending" ? <p className="mt-3 text-sm text-muted-foreground">Đang chờ máy chủ xác nhận trạng thái hết hạn. Đơn hàng chưa được tự đổi trạng thái trên thiết bị này.</p> : null}
+                  {!terminal && attempt.checkout_url ? <a href={attempt.checkout_url} target="_blank" rel="noreferrer" className="mt-5 inline-flex min-h-11 items-center justify-center gap-2 bg-primary px-4 text-sm font-medium text-primary-foreground transition-[transform,background-color,opacity] duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-[var(--color-ink-600)] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2">Mở trang PayOS<ArrowUpRight size={16} strokeWidth={1.5} aria-hidden="true" /></a> : null}
+                  <div className="mt-5 flex flex-wrap gap-2">
+                    {!terminal ? <button type="button" disabled={actionPending !== null} onClick={() => void runAction("check")} className="inline-flex min-h-11 items-center justify-center gap-2 border border-input px-4 text-sm font-medium transition-[transform,background-color,opacity] duration-200 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"><RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />{actionPending === "check" ? "Đang kiểm tra…" : "Kiểm tra trạng thái"}</button> : null}
+                    {attempt.status === "failed" && payment.order_status === "pending" ? <button type="button" disabled={actionPending !== null} onClick={() => void runAction("retry")} className="inline-flex min-h-11 items-center justify-center border border-input px-4 text-sm font-medium hover:bg-secondary active:scale-[0.98] disabled:cursor-wait disabled:opacity-60">Tạo lại liên kết</button> : null}
+                    {payment.order_status === "pending" && attempt.status === "pending" && payment.payment_status !== "paid" ? <button type="button" disabled={actionPending !== null} onClick={() => void runAction("cancel")} className="inline-flex min-h-11 items-center justify-center gap-2 border border-input px-4 text-sm font-medium hover:bg-secondary active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"><X size={16} strokeWidth={1.5} aria-hidden="true" />{actionPending === "cancel" ? "Đang hủy…" : "Hủy đơn hàng"}</button> : null}
+                  </div>
+                </div>
+                {!terminal && attempt.qr_code ? <div className="flex flex-col items-center border-y border-border-subtle py-5 md:border-l md:border-y-0 md:pl-6">
+                  <h3 className="text-sm font-semibold">Quét mã QR để thanh toán</h3>
+                  {qrImage ? <img src={qrImage} alt="Mã QR thanh toán PayOS" width={240} height={240} className="mt-3 size-60 bg-white" /> : <p role="status" className="mt-3 grid size-60 place-items-center border border-border-subtle text-sm text-muted-foreground">Đang tạo mã QR…</p>}
+                  <p className="mt-2 max-w-60 text-center text-xs text-muted-foreground">Mã QR được tạo ngay trên thiết bị từ dữ liệu phiên thanh toán.</p>
+                </div> : null}
+              </section>
+            ) : <p className="mt-6 border-y border-border-subtle py-6 text-sm">Đơn hàng chưa có phiên thanh toán. Hãy xem trạng thái đơn hoặc thử tải lại.</p>}
+
+            {payment.events.length ? <section className="mt-9"><h3 className="font-display text-xl">Lịch sử thanh toán</h3><ol className="mt-3 divide-y divide-border-subtle border-y border-border-subtle">{payment.events.map((event) => <li key={String(event.id)} className="grid min-w-0 gap-1 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto]"><div className="min-w-0"><p className="font-medium">{event.event_type || event.event_status}</p>{event.provider_transaction_id ? <p className="mt-1 break-all text-muted-foreground">Mã giao dịch: {event.provider_transaction_id}</p> : null}</div><time className="text-muted-foreground" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("vi-VN")}</time></li>)}</ol></section> : null}
+            {payment.payment_status === "paid" ? <p className="mt-6 border-t border-border-subtle pt-4 text-sm">Thanh toán đã được xác nhận. Trạng thái giao hàng của đơn được cập nhật riêng.</p> : null}
+          </article>
+        ) : null}
+      </AccountLayout>
+    </StorefrontLayout>
+  );
+}
+
+export function PaymentPage({ orderId }: { orderId: string }) {
+  return <PaymentPageContent orderId={orderId} />;
+}

@@ -13,6 +13,7 @@ final readonly class Request
         public array $query = [],
         public array $body = [],
         public array $files = [],
+        public string $rawBody = '',
     ) {
     }
 
@@ -26,6 +27,7 @@ final readonly class Request
         }
 
         $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+        $rawBody = '';
         if (str_starts_with($contentType, 'multipart/form-data')) {
             $body = $_POST;
         } else {
@@ -47,6 +49,7 @@ final readonly class Request
             $_GET,
             $body,
             $_FILES,
+            $rawBody === false ? '' : $rawBody,
         );
     }
 

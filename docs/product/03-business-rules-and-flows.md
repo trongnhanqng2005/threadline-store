@@ -9,7 +9,7 @@ The branch contains initial admin order list/detail, delivery-state, cancellatio
 | Mã | Quy tắc |
 |---|---|
 | `BR-01` | SKU, giá và tồn thuộc từng biến thể màu/size. Chỉ biến thể hoạt động được mua; số lượng yêu cầu phải hợp lệ và không vượt tồn có thể giữ. |
-| `BR-02` | Backend tính lại giá hàng, giảm giá coupon (khi coupon được triển khai), phí vận chuyển cố định và tổng COD. Không tin tổng do client gửi. Trong Slice 3, coupon được hoãn và discount là `0.00`; phí vận chuyển lấy từ `store_settings`. |
+| `BR-02` | Backend tính lại giá hàng, giảm giá coupon (khi coupon được triển khai), phí vận chuyển cố định và tổng đơn COD/PayOS. Không tin tổng do client gửi. Trong Slice 3, coupon được hoãn và discount là `0.00`; phí vận chuyển lấy từ `store_settings`. |
 | `BR-03` | Khi tạo đơn, lưu snapshot nhận hàng và dòng hàng/giá để thay đổi catalog hoặc địa chỉ sau đó không làm đổi lịch sử đơn. |
 | `BR-04` | Đặt hàng và trừ tồn phải nguyên tử. Cập nhật tồn chỉ thành công nếu đủ số lượng trong lúc khóa dòng biến thể. |
 | `BR-05` | Khi coupon được triển khai, coupon phải đang hiệu lực và đạt điều kiện. `usage_limit` giới hạn tổng lượt; `usage_limit_per_user` giới hạn cho một người dùng. Kiểm tra và tăng `used_count` trong cùng transaction với tạo đơn. Coupon được hoãn khỏi Slice 3. |
@@ -20,6 +20,8 @@ The branch contains initial admin order list/detail, delivery-state, cancellatio
 | `BR-10` | Một dòng hàng đủ điều kiện chỉ được đánh giá một lần bởi chủ đơn; backend kiểm tra quan hệ người dùng–đơn–dòng hàng. |
 | `BR-11` | Upload ảnh phải xác thực loại/nội dung/kích thước ở server, đổi tên an toàn, không thực thi file tải lên và giới hạn quyền truy cập; chỉ ghi metadata sau khi file lưu thành công. |
 | `BR-12` | Với COD, chỉ được chuyển `payment_status` từ `unpaid` sang `paid` bằng thao tác riêng sau khi `order_status=delivered`. Chuyển đơn sang `delivered` không tự xác nhận đã thu tiền; không có đường chuyển `paid` về `unpaid`. |
+| `BR-13` | PayOS chỉ được settlement bởi webhook có HMAC hợp lệ hoặc provider lookup đã xác minh, khớp chính xác attempt/đơn/số tiền và báo `PAID` đầy đủ. Return URL không phải bằng chứng; settlement không đổi `order_status`. Staff không được tự ghi PayOS thành paid. |
+| `BR-14` | Mọi reconciliation expiry phải xác minh provider trước khi hủy/hoàn tồn. Provider uncertainty giữ đơn pending và tồn đã reserve; terminal non-paid verified mới được hủy và hoàn tồn đúng một lần. Late verified success trên đơn đã hủy được lưu để đối soát, không tự mở lại đơn hoặc tự hoàn tiền. |
 
 ## Sequence: đặt hàng COD
 
@@ -68,7 +70,7 @@ Các chuyển trạng thái cần được giới hạn ở backend. Slice 4 kh�
 
 ## State: `return_requests.status`
 
-Các giá trị đúng theo `return_status_enum` trong DBML V1.1:
+Các giá trị đúng theo `return_status_enum` trong DBML V1.2:
 
 ```mermaid
 stateDiagram-v2
@@ -84,7 +86,7 @@ stateDiagram-v2
 
 | Trạng thái hiện tại | Hành động | Trạng thái mới | Người thực hiện | Tác động tồn kho/thanh toán |
 |---|---|---|---|---|
-| — | Tạo đơn COD thành công | `pending` | Customer (qua backend) | Trừ tồn nguyên tử; coupon được tính lượt; thanh toán chưa thu |
+| — | Tạo đơn COD/PayOS thành công | `pending` | Customer (qua backend) | Trừ tồn nguyên tử; coupon được tính lượt; thanh toán chưa thu; PayOS tạo attempt |
 | `pending` | Xác nhận chuẩn bị | `preparing` | Staff/Admin | Không đổi tồn; không tự đánh dấu COD đã thu |
 | `preparing` | Bàn giao vận chuyển | `shipping` | Staff/Admin | Không đổi tồn; tiền COD đang chờ thu |
 | `shipping` | Xác nhận giao thành công | `delivered` | Staff/Admin/luồng giao nhận có quyền | Không hoàn tồn; không tự đổi payment status |
@@ -92,6 +94,8 @@ stateDiagram-v2
 | `cancel_requested` | Chấp nhận hủy | `cancelled` | Staff/Admin | Ghi history và hoàn tồn đúng một lần trong cùng transaction |
 | `cancel_requested` | Từ chối, tiếp tục đơn | `from_status` đã ghi trong history (hiện là `pending`) | Staff/Admin | Note từ chối bắt buộc và ghi vào history; không đổi tồn/thanh toán |
 | `delivered`, payment `unpaid` | Ghi nhận đã thu COD | payment `paid`; order status giữ `delivered` | Staff/Admin | Thao tác riêng sau giao thành công; không có reversal về `unpaid` |
+| `pending`, PayOS attempt `pending` | Webhook/lookup khớp báo `PAID` | payment `paid`; order status giữ nguyên | PayOS verified event hoặc provider reconciliation | Ghi event/attempt idempotently; không tự chuyển fulfillment |
+| `pending`, PayOS attempt hết hạn | Provider verified terminal non-paid | order `cancelled`; attempt terminal; payment status giữ chưa thu | Scheduled worker hoặc opportunistic reconciliation | Hoàn tồn đã reserve đúng một lần; uncertainty giữ pending |
 | — | Gửi yêu cầu đổi/trả đủ điều kiện | `pending` | Customer | Không tự hoàn tồn; không tự hoàn tiền |
 | `pending` | Chấp nhận yêu cầu | `approved` | Staff/Admin | Chưa tự hoàn tồn/hoàn tiền |
 | `pending` | Từ chối yêu cầu | `rejected` | Staff/Admin | Không đổi tồn/thanh toán |

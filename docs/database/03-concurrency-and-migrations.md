@@ -1,4 +1,4 @@
-# Concurrency & Migrations — schema V1.1
+# Concurrency & Migrations — schema V1.2
 
 **Nguồn schema:** [`database/schema.dbml`](../../database/schema.dbml). Tài liệu nêu cách dùng các cột/index đã khai báo; không tạo hoặc ngầm thêm bảng/cột SQL.
 
@@ -34,6 +34,13 @@ Checkout chạy trong một PDO transaction trên MySQL/InnoDB:
 
 Không hoàn tồn cho `shipping`/`delivered` bằng luồng cancellation. Trạng thái thu COD nằm riêng ở `orders.payment_status`; hủy không tự đổi `paid` thành `unpaid` hay đánh dấu refund. Hoàn tiền COD thuộc `return_requests` (`refund_amount`, `refund_bank_name`, `refund_account_number`, `refund_account_name`, `refunded_at`).
 
+## PayOS attempt, event idempotency và expiry
+
+- Migration `004_payos_payments.sql` thay enum phương thức đơn thành `cod|payos`, tạo `payments` cho attempt/provider link và `payment_webhook_events` cho event đối soát. `payos_order_code` duy nhất/toàn cục và dương; `(provider,payment_link_id)` và `(provider,provider_event_key)` duy nhất. `payment_webhook_events.payos_order_code` không khai báo FK nên late success vẫn có thể được ghi sau khi attempt/order đã terminal.
+- PayOS checkout vẫn tạo `orders` và `order_items`, reserve inventory, rồi xử lý giỏ trong transaction hiện hành; attempt ghi tổng tiền snapshot. Không tin amount client hoặc URL return. Settlement chỉ đổi payment state và attempt/event; không tự đẩy fulfillment.
+- Settlement cần lock order/attempt và unique provider transaction ID để chống webhook lặp. Webhook/lookup phải khớp attempt, order/reference và amount chính xác trước khi báo paid. Race giữa payment, cancel và expiry phải tuần tự hóa trên order row; việc hoàn tồn chỉ xảy ra trong cùng kết quả terminal non-paid đã xác minh và tối đa một lần.
+- Đơn quá hạn phải được scheduled worker kiểm tra độc lập với browser. Worker tra cứu provider trước; full `PAID` settlement theo quy tắc chung, terminal non-paid mới cancel/restore stock; lỗi hoặc trạng thái không rõ giữ pending và reserve để retry. Opportunistic customer/staff check không thay scheduled worker. **Đường dẫn/lệnh CLI của worker chưa được xác nhận từ backend implementation; không chạy hoặc cấu hình Task Scheduler/Cron cho tới khi backend owner công bố entry point chính thức.**
+
 ## Chiến lược index theo schema
 
 Các index đã khai báo trong DBML (Data Dictionary liệt kê đầy đủ):
@@ -53,5 +60,6 @@ Foreign key columns và unique declarations được ghi trong Data Dictionary. 
 - [`003_cart_sync_receipts.sql`](../../database/migrations/003_cart_sync_receipts.sql) tạo receipt idempotency theo cart; áp dụng một lần sau schema `001` (và seed `002` nếu có) trên từng môi trường trước khi bật guest-sync clients gửi khóa.
 - Một migration chỉ triển khai một thay đổi logic rõ; chạy theo thứ tự tăng dần trên mỗi môi trường và ghi nhận migration đã chạy trong cơ chế migration runner.
 - Không chỉnh sửa/xóa migration đã áp dụng ở môi trường dùng chung; tạo migration mới để sửa schema.
-- Migration khởi tạo phải ánh xạ đúng `database/schema.dbml` V1.1. Schema change cần cập nhật DBML và ADR/spec trước khi viết migration.
+- Migration khởi tạo và migrations tuần tự phải ánh xạ đúng `database/schema.dbml` V1.2. Schema change cần cập nhật DBML và ADR/spec trước khi viết migration.
+- [`004_payos_payments.sql`](../../database/migrations/004_payos_payments.sql) triển khai PayOS attempts/events sau `001`, seed `002` nếu môi trường cần fixture, và `003_cart_sync_receipts.sql`. Không chỉnh migration đã áp dụng; không drop payment history trong rollback sau giao dịch thật.
 - Chạy `001_init_schema.sql` một lần trên database mới bằng MySQL client. DDL MySQL có implicit commit. Ghi nhận migration đã áp dụng trước khi chuyển sang migration tiếp theo. Xem [hướng dẫn local](../operations/README.md).

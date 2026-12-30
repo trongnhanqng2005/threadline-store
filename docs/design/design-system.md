@@ -2,7 +2,7 @@
 
 **Current direction:** V2 redesign approved
 **Gate:** Independent visual review passed; implementation may proceed within documented API and open-question constraints.
-**Scope:** Home, product listing, product detail, and the Slice 3 cart, checkout and customer-order pages.
+**Scope:** Home, product listing, product detail, and cart, checkout, order, and payment pages.
 
 ## V2 summary
 
@@ -18,4 +18,4 @@ For the requested demo, use photorealistic synthetic fashion assets generated wi
 
 The design system defines visual and interaction rules only. Existing API and business behavior remain authoritative. The master contains token layers, contrast evidence, typography, responsive rules, component states, CLI recommendation reconciliation, confirmed decisions, proposals, and open questions.
 
-Slice 3 behavior is specified in [Slice 3 — Cart, COD checkout and customer orders](../specs/slice-3-cart-checkout.md). Its page overrides inherit the master; they add interaction checks without replacing the approved visual direction.
+Slice 3 behavior is specified in [Slice 3 — Cart, COD checkout and customer orders](../specs/slice-3-cart-checkout.md). Slice 005 adds PayOS checkout and payment status/history behavior. Checkout and payment views remain transactional and inherit the approved master direction; show provider QR/link, expiry/countdown, status, retry/cancel affordances and explicit loading/error/uncertainty states only when backed by the API response. Return from PayOS reads current server state; it never displays success from URL parameters. Page overrides inherit the master and do not replace the approved visual direction.

@@ -12,6 +12,7 @@ import { CartPage } from "@/features/cart/pages/cart-page";
 import { CheckoutPage } from "@/features/cart/pages/checkout-page";
 import { OrdersPage } from "@/features/cart/pages/orders-page";
 import { OrderDetailPage } from "@/features/cart/pages/order-detail-page";
+import { PaymentPage } from "@/features/cart/pages/payment-page";
 import { AdminCategoriesPage, AdminOrderDetailPage, AdminOrdersPage, AdminProductEditorRoute, AdminProductsPage } from "@/features/admin/admin-pages";
 
 function AdminRootRedirect() {
@@ -55,6 +56,11 @@ export function App() {
   }
   if (path === "/admin/categories") return <ProtectedRoute staffOnly><AdminCategoriesPage /></ProtectedRoute>;
   if (path.startsWith("/account/orders/")) {
+    if (path.endsWith("/payment")) {
+      let orderId = path.slice("/account/orders/".length, -"/payment".length);
+      try { orderId = decodeURIComponent(orderId); } catch { /* Payment page renders the normal not-found state. */ }
+      return <ProtectedRoute customerOnly><PaymentPage orderId={orderId} /></ProtectedRoute>;
+    }
     let orderId = path.slice("/account/orders/".length);
     try {
       orderId = decodeURIComponent(orderId);

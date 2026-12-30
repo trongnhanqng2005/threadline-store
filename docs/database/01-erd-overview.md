@@ -1,8 +1,8 @@
-# ERD Overview — schema V1.1
+# ERD Overview — schema V1.2
 
 **Nguồn chuẩn:** [`database/schema.dbml`](../../database/schema.dbml)  
-**Trạng thái:** Đã đối chiếu trực tiếp với DBML V1.1  
-**Quy mô:** 21 bảng, 9 enum, 6 nhóm `TableGroup`.
+**Trạng thái:** Đã đối chiếu trực tiếp với DBML sau migration 004
+**Quy mô:** 23 bảng, 10 enum, 6 nhóm `TableGroup`.
 
 ## Sơ đồ ER rút gọn
 
@@ -29,6 +29,7 @@ erDiagram
     product_variants ||--o{ order_items : variant_id
     orders ||--o{ order_status_histories : order_id
     users o|--o{ order_status_histories : changed_by_user_id
+    orders ||--o{ payments : order_id
     orders ||--o{ return_requests : order_id
     users o|--o{ return_requests : processed_by_user_id
     return_requests ||--o{ return_request_items : return_request_id
@@ -51,7 +52,7 @@ erDiagram
 | `auth_and_users` | `roles`, `users`, `password_resets`, `user_addresses` | Vai trò, tài khoản, reset token và địa chỉ nhận hàng |
 | `catalog_and_inventory` | `categories`, `products`, `colors`, `sizes`, `product_variants`, `product_images` | Catalog, danh mục phân cấp, option sản phẩm, SKU/tồn kho và ảnh |
 | `cart_and_promotions` | `carts`, `cart_items`, `coupons` | Giỏ, số lượng variant và coupon/giới hạn sử dụng |
-| `orders_and_fulfillment` | `orders`, `order_items`, `order_status_histories` | Đơn COD, snapshot dòng hàng và lịch sử trạng thái |
+| `orders_and_fulfillment` | `orders`, `order_items`, `order_status_histories`, `payments`, `payment_webhook_events` | Đơn COD/PayOS, snapshot dòng hàng, lịch sử trạng thái và đối soát thanh toán |
 | `after_sales` | `return_requests`, `return_request_items`, `return_request_images`, `reviews` | Đổi/trả, ảnh minh họa, review sau mua |
 | `system_config` | `store_settings` | Cấu hình key/value và người cập nhật |
 
@@ -67,8 +68,9 @@ DBML định nghĩa chính xác các enum sau:
 | `product_status_enum` | `draft`, `active`, `inactive` |
 | `discount_type_enum` | `fixed`, `percent` |
 | `order_status_enum` | `pending`, `preparing`, `cancel_requested`, `shipping`, `delivered`, `cancelled` |
-| `payment_method_enum` | `cod` |
+| `payment_method_enum` | `cod`, `payos` |
 | `payment_status_enum` | `unpaid`, `paid` |
+| `payment_attempt_status_enum` | `pending`, `paid`, `cancelled`, `expired`, `failed` |
 | `return_type_enum` | `exchange`, `refund` |
 | `return_status_enum` | `pending`, `approved`, `rejected`, `completed` |
 | `review_status_enum` | `visible`, `hidden` |

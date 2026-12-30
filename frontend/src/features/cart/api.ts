@@ -7,6 +7,7 @@ import type {
   CustomerCart,
   CustomerOrder,
   CustomerOrderSummary,
+  OrderPayment,
 } from "@/types/api";
 
 export function getCart(signal?: AbortSignal) {
@@ -55,9 +56,10 @@ export function previewCheckout(addressId: string, signal?: AbortSignal) {
 export function createOrder(input: {
   address_id: string;
   quote_token: string;
+  payment_method: "cod" | "payos";
   customer_note?: string;
 }) {
-  return requestApi<CustomerOrderSummary>("/orders", { method: "POST", body: input });
+  return requestApi<CustomerOrderSummary & { payment?: OrderPayment["attempts"][number] }>("/orders", { method: "POST", body: input });
 }
 
 export async function listOrders(page: number, signal?: AbortSignal) {
@@ -84,4 +86,20 @@ export function requestOrderCancellation(id: string, reason: string) {
     method: "POST",
     body: { cancel_reason: reason },
   });
+}
+
+export function getOrderPayment(id: string, signal?: AbortSignal) {
+  return requestApi<OrderPayment>(`/me/orders/${encodeURIComponent(id)}/payment`, { signal });
+}
+
+export function checkOrderPayment(id: string) {
+  return requestApi<OrderPayment>(`/me/orders/${encodeURIComponent(id)}/payment/check`, { method: "POST" });
+}
+
+export function retryOrderPayment(id: string) {
+  return requestApi<OrderPayment>(`/me/orders/${encodeURIComponent(id)}/payment/retry`, { method: "POST" });
+}
+
+export function cancelOrderPayment(id: string) {
+  return requestApi<OrderPayment>(`/me/orders/${encodeURIComponent(id)}/payment/cancel`, { method: "POST" });
 }

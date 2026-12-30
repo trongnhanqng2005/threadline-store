@@ -67,7 +67,7 @@ test("guest cart syncs at login, checkout creates one COD order, and cancellatio
 
   await page.getByRole("link", { name: "Tiến hành thanh toán" }).click();
   await expect(page).toHaveURL(/\/checkout$/);
-  await expect(page.getByRole("heading", { name: "Xác nhận đơn COD" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Xác nhận đơn hàng" })).toBeVisible();
   await expect(page.getByText("Tổng cộng", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Đặt hàng", exact: true }).click();
   await expect(page).toHaveURL(/\/account\/orders\/\d+$/);

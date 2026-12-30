@@ -80,6 +80,10 @@ final readonly class AdminOrderService
         return $this->orders->transaction(function () use ($id, $actor, $input, $target): array {
             $order = $this->orders->detail($this->id($id), true);
             if ($order === null) throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+            if ($order['payment_method'] === 'payos' && $order['payment_status'] !== 'paid'
+                && in_array($target, ['preparing', 'shipping', 'delivered'], true)) {
+                throw new ApiException(409, 'PAYMENT_REQUIRED', 'Chỉ đơn PayOS đã thanh toán mới được chuyển sang xử lý.');
+            }
             $from = (string) $order['order_status'];
             $note = isset($input['note']) && is_string($input['note']) ? trim($input['note']) : null;
             if (array_key_exists('note', $input) && (!is_string($input['note']) || \App\Core\Validation\CharacterLength::of($note ?? '') > 255)) {
@@ -108,6 +112,9 @@ final readonly class AdminOrderService
         return $this->orders->transaction(function () use ($id): array {
             $order = $this->orders->detail($this->id($id), true);
             if ($order === null) throw new ApiException(404, 'NOT_FOUND', 'Không tìm thấy đơn hàng.');
+            if ($order['payment_method'] !== 'cod') {
+                throw new ApiException(409, 'PAYMENT_METHOD_MISMATCH', 'Nhân viên chỉ được xác nhận khoản thu COD.');
+            }
             OrderRules::assertCodEligible((string) $order['order_status'], (string) $order['payment_status']);
             $this->orders->markCodPaid($id);
             return ['id' => $id, 'payment_method' => $order['payment_method'], 'payment_status' => 'paid'];

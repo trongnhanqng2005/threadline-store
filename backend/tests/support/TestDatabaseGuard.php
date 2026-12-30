@@ -94,12 +94,18 @@ final class TestDatabaseGuard
 
         Dotenv::createMutable($backendRoot, '.env.test.local')->safeLoad();
 
-        foreach (['DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'JWT_SECRET', 'JWT_TTL_SECONDS'] as $key) {
+        foreach ([
+            'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME', 'DB_PASSWORD', 'JWT_SECRET', 'JWT_TTL_SECONDS',
+            'APP_ENV', 'PAYOS_DRIVER', 'PAYOS_CHECKSUM_KEY', 'PAYOS_RETURN_URL', 'PAYOS_CANCEL_URL', 'PAYOS_EXPIRE_MINUTES',
+        ] as $key) {
             $value = $_ENV[$key] ?? $_SERVER[$key] ?? null;
             if (is_string($value)) {
                 putenv($key . '=' . $value);
             }
         }
+
+        if (getenv('APP_ENV') === false) putenv('APP_ENV=test');
+        if (getenv('PAYOS_CHECKSUM_KEY') === false) putenv('PAYOS_CHECKSUM_KEY=threadline-test-payos-checksum');
 
         if ($healthBaseUrl === false) {
             putenv('HEALTH_TEST_BASE_URL');

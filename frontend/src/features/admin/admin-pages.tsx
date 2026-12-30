@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { ApiError, requestApi, requestApiWithMeta } from "@/lib/api-client";
 import { useAuth } from "@/features/auth/auth-context";
 import { formatVnd } from "@/lib/formatters";
+import type { OrderPayment } from "@/types/api";
 import { ClipboardList, ExternalLink, Layers3, Package2 } from "lucide-react";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -663,6 +664,8 @@ export function AdminOrdersPage() {
 
 export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<OrderDetail | null>(null);
+  const [payments, setPayments] = useState<OrderPayment | null>(null);
+  const [paymentError, setPaymentError] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
@@ -675,6 +678,17 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
     catch (cause) { setError(explain(cause)); return false; }
   }, [orderId]);
   useEffect(() => { void load(); }, [load]);
+  const loadPayments = useCallback(async () => {
+    try {
+      setPayments(await requestApi<OrderPayment>(`/admin/orders/${encodeURIComponent(orderId)}/payments`));
+      setPaymentError("");
+    } catch (cause) {
+      setPaymentError(explain(cause));
+    }
+  }, [orderId]);
+  useEffect(() => {
+    if (order?.payment_method === "payos") void loadPayments();
+  }, [loadPayments, order?.payment_method]);
   async function mutate(path: string, body: object, success: string) {
     setPending(true); setError(""); setSuccess(""); setNoteError("");
     try { await requestApi(path, { method: "PATCH", body }); setNote(""); await load(); setSuccess(success); requestAnimationFrame(() => heading.current?.focus()); }
@@ -692,6 +706,7 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   if (!order) return <AdminShell current="orders"><p role="status">Đang tải đơn hàng…</p></AdminShell>;
   const next: Record<string, [string, string]> = { pending: ["preparing", "Xác nhận chuẩn bị"], preparing: ["shipping", "Bàn giao vận chuyển"], shipping: ["delivered", "Xác nhận đã giao"] };
   const delivery = next[order.order_status];
+  const paymentBlocksFulfillment = order.payment_method === "payos" && order.payment_status !== "paid";
   const currentOrderStatus = orderStatusLabels[order.order_status] ?? "Đang cập nhật";
   const currentPaymentStatus = paymentStatusLabels[order.payment_status] ?? "Đang cập nhật";
   return <AdminShell current="orders"><a className="inline-flex min-h-11 items-center underline" href={`/admin/orders${window.location.search}`}>← Danh sách đơn hàng</a>
@@ -704,8 +719,10 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
     <section className="mt-8"><h2 className="font-display text-2xl">Sản phẩm</h2>{order.items.map(item => <p className="border-b border-border py-3" key={item.id}>{item.product_name} · {item.variant_sku} · {item.color_name}/{item.size_name} × {item.quantity} — {formatVnd(Number(item.unit_price))}</p>)}
       <dl className="mt-4 grid max-w-md grid-cols-2 gap-x-6 gap-y-2"><dt>Tạm tính</dt><dd className="tabular-nums">{formatVnd(Number(order.subtotal_amount))}</dd><dt>Giảm giá</dt><dd className="tabular-nums">{formatVnd(Number(order.discount_amount))}</dd><dt>Phí giao hàng</dt><dd className="tabular-nums">{formatVnd(Number(order.shipping_fee))}</dd><dt className="font-semibold">Tổng cộng</dt><dd className="font-semibold tabular-nums">{formatVnd(Number(order.total_amount))}</dd></dl></section>
     <section className="mt-8"><h2 className="font-display text-2xl">Lịch sử trạng thái</h2>{order.status_history.map(event => <article className="border-b border-border py-3" key={event.id}><p>{event.from_status ? orderStatusLabels[event.from_status] ?? "Đang cập nhật" : "—"} → {orderStatusLabels[event.to_status] ?? "Đang cập nhật"}</p>{event.note && <p className="mt-1">{event.note}</p>}<p className="text-sm text-muted-foreground">{new Date(event.created_at).toLocaleString("vi-VN")}</p></article>)}</section>
+    {order.payment_method === "payos" && <section className="mt-8"><h2 className="font-display text-2xl">Lịch sử thanh toán PayOS</h2>{paymentError ? <p role="alert" className="mt-3">{paymentError} <button type="button" className="min-h-11 underline" onClick={() => void loadPayments()}>Thử lại</button></p> : null}{!paymentError && !payments ? <p role="status" className="mt-3 text-sm text-muted-foreground">Đang tải lịch sử thanh toán…</p> : null}{payments?.attempts.length ? <ol className="mt-3 divide-y divide-border border-y border-border">{payments.attempts.map(attempt => <li key={String(attempt.id)} className="grid min-w-0 gap-1 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto]"><div><p className="break-all font-medium">{attempt.reference} · {attempt.status}</p><p className="mt-1 tabular-nums">{formatVnd(Number(attempt.amount))}</p></div><time className="text-muted-foreground" dateTime={attempt.created_at}>{new Date(attempt.created_at).toLocaleString("vi-VN")}</time></li>)}</ol> : null}{payments?.events.length ? <ul className="mt-3 space-y-2 text-sm">{payments.events.map(event => <li key={String(event.id)} className="break-words">{event.event_type || event.event_status}{event.source ? ` · ${event.source}` : ""}{event.provider_transaction_id ? ` · ${event.provider_transaction_id}` : ""} · {new Date(event.created_at).toLocaleString("vi-VN")}</li>)}</ul> : null}</section>}
     <section className="mt-8 grid max-w-2xl gap-3">
-      {delivery && <button disabled={pending} className={`${primaryClass} w-fit`} onClick={() => void mutate(`/admin/orders/${encodeURIComponent(order.id)}/status`, { order_status: delivery[0] }, `Đã cập nhật trạng thái: ${orderStatusLabels[delivery[0]]}.`)}>{delivery[1]}</button>}
+      {paymentBlocksFulfillment && order.order_status === "pending" ? <p className="border-y border-border py-3 text-sm">Chỉ có thể bắt đầu xử lý PayOS sau khi máy chủ xác nhận đã thanh toán.</p> : null}
+      {delivery && !paymentBlocksFulfillment && <button disabled={pending} className={`${primaryClass} w-fit`} onClick={() => void mutate(`/admin/orders/${encodeURIComponent(order.id)}/status`, { order_status: delivery[0] }, `Đã cập nhật trạng thái: ${orderStatusLabels[delivery[0]]}.`)}>{delivery[1]}</button>}
       {order.order_status === "cancel_requested" && <>
         <button disabled={pending} className={`${buttonClass} w-fit`} onClick={() => { if (window.confirm("Duyệt hủy và hoàn tồn đơn hàng?")) void mutate(`/admin/orders/${encodeURIComponent(order.id)}/status`, { order_status: "cancelled" }, "Đã duyệt yêu cầu hủy."); }}>Duyệt hủy</button>
         <LabelField label="Ghi chú từ chối (bắt buộc, tối đa 255 ký tự)" error={noteError}><textarea id="admin-cancellation-note" name="note" autoComplete="off" value={note} onChange={event => { setNote(event.target.value); setNoteError(""); }} className={`${inputClass} min-h-24 py-2`} /></LabelField>
@@ -714,7 +731,7 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
           void mutate(`/admin/orders/${encodeURIComponent(order.id)}/status`, { order_status: "pending", note }, "Đã từ chối yêu cầu hủy.");
         }}>Từ chối yêu cầu</button>
       </>}
-      {order.order_status === "delivered" && order.payment_status === "unpaid" && <button disabled={pending} className={`${primaryClass} w-fit`} onClick={() => void mutate(`/admin/orders/${encodeURIComponent(order.id)}/payment-status`, { payment_status: "paid" }, "Đã ghi nhận đã thu COD.")}>Xác nhận đã thu COD</button>}
+      {order.payment_method === "cod" && order.order_status === "delivered" && order.payment_status === "unpaid" && <button disabled={pending} className={`${primaryClass} w-fit`} onClick={() => void mutate(`/admin/orders/${encodeURIComponent(order.id)}/payment-status`, { payment_status: "paid" }, "Đã ghi nhận đã thu COD.")}>Xác nhận đã thu COD</button>}
     </section>
   </AdminShell>;
 }

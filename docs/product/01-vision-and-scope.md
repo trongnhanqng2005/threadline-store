@@ -19,16 +19,16 @@
 | Backend | PHP thuần, REST API, PDO; không dùng Laravel |
 | Database | MySQL |
 | Production | Ubuntu Server, Nginx và PHP-FPM cài trực tiếp |
-| Thanh toán | COD trong V1 |
+| Thanh toán | COD và PayOS trong V1 |
 
 ## Phạm vi V1
 
 | In-Scope | Out-of-Scope — chủ động hoãn |
 |---|---|
-| Catalog sản phẩm, danh mục, tìm kiếm/lọc/sắp xếp/phân trang | Thanh toán online/cổng thanh toán/ví điện tử |
+| Catalog sản phẩm, danh mục, tìm kiếm/lọc/sắp xếp/phân trang | Cổng thanh toán khác ngoài PayOS; ví điện tử khác |
 | Màu/size/SKU/giá/tồn kho theo biến thể | Tính phí ship theo tỉnh, cân nặng hoặc tích hợp hãng vận chuyển |
 | Tài khoản, hồ sơ, địa chỉ nhận hàng | Marketplace hoặc nhiều cửa hàng/người bán |
-| Giỏ hàng và đặt đơn COD; backend tính lại giá | Redis, Kafka và hạ tầng message broker |
+| Giỏ hàng và đặt đơn COD/PayOS; backend tính lại giá | Redis, Kafka và hạ tầng message broker |
 | Coupon với điều kiện và giới hạn sử dụng | Microservices; V1 là ứng dụng monolith có ranh giới module |
 | Theo dõi, xử lý đơn và yêu cầu hủy | Ứng dụng native mobile |
 | Đổi hàng/trả hàng, yêu cầu hoàn COD qua chuyển khoản | Đồng bộ tự động với hệ thống vận chuyển/bên thứ ba |

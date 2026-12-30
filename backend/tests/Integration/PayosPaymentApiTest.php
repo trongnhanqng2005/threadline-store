@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Core\Security\TokenService;
+use App\Modules\Checkout\Service\CheckoutRules;
+use App\Payment\Gateway\PayosWebhookVerifier;
+use PHPUnit\Framework\TestCase;
+use Tests\Support\TestDatabaseGuard;
+
+require_once __DIR__ . '/ApiTestSupport.php';
+
+final class PayosPaymentApiTest extends TestCase
+{
+    use ApiTestSupport;
+
+    public function testSignedExactPaymentIsIdempotentAndStaffCannotFulfillOrMarkItManually(): void
+    {
+        [$order, $owner, $variant, $stock, $customerId] = $this->createPayosOrder();
+        $foreign = $this->registerUser(bin2hex(random_bytes(6)));
+        $admin = $this->adminHeaders();
+        $orderId = $order['id'];
+        try {
+            self::assertSame(404, $this->request('/api/v1/me/orders/' . $orderId . '/payment', 'GET', null, $this->bearer($foreign['access_token']))['status']);
+            $manualPay = $this->request('/api/v1/admin/orders/' . $orderId . '/payment-status', 'PATCH', ['payment_status' => 'paid'], $admin);
+            self::assertSame(409, $manualPay['status'], $manualPay['body']);
+            $earlyFulfillment = $this->request('/api/v1/admin/orders/' . $orderId . '/status', 'PATCH', ['order_status' => 'preparing'], $admin);
+            self::assertSame(409, $earlyFulfillment['status'], $earlyFulfillment['body']);
+
+            $payment = $this->request('/api/v1/me/orders/' . $orderId . '/payment', 'GET', null, $owner);
+            self::assertSame(200, $payment['status'], $payment['body']);
+            $attempt = $payment['json']['data']['attempts'][0];
+            $orderCode = (int) $attempt['reference'];
+            $amount = intdiv(CheckoutRules::moneyToMinorUnits($attempt['amount']), 100);
+            $linkId = $this->mockLinkId($orderCode);
+            self::assertNotEmpty($attempt['checkout_url']);
+
+            $wrongAmount = $this->signedWebhook($orderCode, $amount + 1, 'TF700001', $linkId);
+            self::assertSame(422, $wrongAmount['status'], $wrongAmount['body']);
+            self::assertSame('unpaid', $this->orderPaymentStatus($orderId));
+            $wrongLink = $this->signedWebhook($orderCode, $amount, 'TF700001', 'mock-wrong-link');
+            self::assertSame(422, $wrongLink['status'], $wrongLink['body']);
+            self::assertSame('unpaid', $this->orderPaymentStatus($orderId));
+
+            $valid = $this->signedWebhook($orderCode, $amount, 'TF700002', $linkId);
+            self::assertSame(200, $valid['status'], $valid['body']);
+            self::assertSame('paid', $this->orderPaymentStatus($orderId));
+            $duplicate = $this->signedWebhook($orderCode, $amount, 'TF700002', $linkId);
+            self::assertSame(200, $duplicate['status'], $duplicate['body']);
+            $history = $this->request('/api/v1/admin/orders/' . $orderId . '/payments', 'GET', null, $admin);
+            self::assertSame(200, $history['status'], $history['body']);
+            self::assertCount(1, $history['json']['data']['events']);
+        } finally {
+            $this->removeCustomerAndOrder($customerId, $variant, $stock);
+            $this->removeCustomerAndOrder((string) $foreign['user']['id']);
+        }
+    }
+
+    public function testCustomerCancelRestocksOnceAndLateSignedPaymentStaysCancelled(): void
+    {
+        [$order, $owner, $variant, $stock, $customerId] = $this->createPayosOrder();
+        try {
+            $cancel = $this->request('/api/v1/me/orders/' . $order['id'] . '/payment/cancel', 'POST', [], $owner);
+            self::assertSame(200, $cancel['status'], $cancel['body']);
+            self::assertSame('cancelled', $cancel['json']['data']['order_status']);
+            self::assertSame($stock, $this->currentStock((string) $variant['id']));
+
+            $attempt = $cancel['json']['data']['attempts'][0];
+            $late = $this->signedWebhook((int) $attempt['reference'], intdiv(CheckoutRules::moneyToMinorUnits($attempt['amount']), 100), 'TF700003', $this->mockLinkId((int) $attempt['reference']));
+            self::assertSame(200, $late['status'], $late['body']);
+            self::assertSame('cancelled', $this->orderStatus($order['id']));
+            self::assertSame('unpaid', $this->orderPaymentStatus($order['id']));
+            self::assertSame($stock, $this->currentStock((string) $variant['id']));
+
+            $replayedCancel = $this->request('/api/v1/me/orders/' . $order['id'] . '/payment/cancel', 'POST', [], $owner);
+            self::assertSame(409, $replayedCancel['status']);
+            $events = $this->request('/api/v1/me/orders/' . $order['id'] . '/payment', 'GET', null, $owner)['json']['data']['events'];
+            self::assertSame('late_success', $events[0]['event_status']);
+        } finally {
+            $this->removeCustomerAndOrder($customerId, $variant, $stock);
+        }
+    }
+
+    public function testOfficialSignedConfirmationSampleIsAcknowledgedWithoutSettlingAnOrder(): void
+    {
+        $data = [
+            'orderCode' => 123,
+            'amount' => 3000,
+            'description' => 'VQRIO123',
+            'accountNumber' => '12345678',
+            'reference' => 'TF230204212323',
+            'transactionDateTime' => '2023-02-04 18:25:00',
+            'currency' => 'VND',
+            'paymentLinkId' => '124c33293c43417ab7879e14c8d9eb18',
+            'code' => '00',
+            'desc' => 'Thành công',
+            'counterAccountBankId' => '',
+            'counterAccountBankName' => '',
+            'counterAccountName' => '',
+            'counterAccountNumber' => '',
+            'virtualAccountName' => '',
+            'virtualAccountNumber' => '',
+        ];
+        $signature = hash_hmac('sha256', PayosWebhookVerifier::canonicalize($data), (string) getenv('PAYOS_CHECKSUM_KEY'));
+        $response = $this->request('/api/v1/payments/payos/webhook', 'POST', [
+            'code' => '00', 'desc' => 'success', 'success' => true, 'data' => $data, 'signature' => $signature,
+        ]);
+        self::assertSame(200, $response['status'], $response['body']);
+        self::assertTrue($response['json']['data']['accepted']);
+        self::assertTrue($response['json']['data']['confirmation_sample']);
+    }
+
+    public function testExpiryCommandReconcilesProviderBeforeCancellingAndRestocksOnce(): void
+    {
+        [$order, $owner, $variant, $stock, $customerId] = $this->createPayosOrder();
+        try {
+            $attempt = $this->request('/api/v1/me/orders/' . $order['id'] . '/payment', 'GET', null, $owner)['json']['data']['attempts'][0];
+            $pdo = TestDatabaseGuard::connect();
+            $pdo->prepare('UPDATE payments SET expires_at=DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 MINUTE) WHERE id=:id')
+                ->execute(['id' => $attempt['id']]);
+            $command = [PHP_BINARY, dirname(__DIR__, 2) . '/scripts/expire-payments.php', '--limit=10'];
+            $oldDriver = getenv('PAYOS_DRIVER');
+            putenv('PAYOS_DRIVER=mock');
+            try {
+                $firstRun = $this->runExpiryWorker($command);
+                $secondRun = $this->runExpiryWorker($command);
+            } finally {
+                if ($oldDriver === false) putenv('PAYOS_DRIVER'); else putenv('PAYOS_DRIVER=' . $oldDriver);
+            }
+            self::assertSame(0, $firstRun['exit_code'], $firstRun['stderr']);
+            self::assertSame(0, $secondRun['exit_code'], $secondRun['stderr']);
+            $output = $firstRun['stdout'];
+            self::assertStringContainsString('Expired and cancelled 1', (string) $output);
+            self::assertStringContainsString('Expired and cancelled 0', $secondRun['stdout']);
+            self::assertSame('cancelled', $this->orderStatus($order['id']));
+            self::assertSame($stock, $this->currentStock((string) $variant['id']));
+        } finally {
+            $this->removeCustomerAndOrder($customerId, $variant, $stock);
+        }
+    }
+
+    private function createPayosOrder(): array
+    {
+        $variant = $this->variant('TEE-INK-S');
+        $stock = (int) $variant['stock_quantity'];
+        self::assertGreaterThan(0, $stock);
+        $customer = $this->registerUser(bin2hex(random_bytes(6)));
+        $headers = $this->bearer($customer['access_token']);
+        $address = $this->request('/api/v1/me/addresses', 'POST', [
+            'recipient_name' => 'PayOS Test', 'recipient_phone' => (string) $customer['user']['phone'],
+            'province' => 'Ha Noi', 'ward' => 'Test Ward', 'street_address' => 'Payment test street',
+        ], $headers);
+        self::assertSame(201, $address['status'], $address['body']);
+        $added = $this->request('/api/v1/me/cart/items', 'POST', ['variant_id' => $variant['id'], 'quantity' => 1], $headers);
+        self::assertSame(201, $added['status'], $added['body']);
+        $preview = $this->request('/api/v1/checkout/preview', 'POST', ['address_id' => $address['json']['data']['id']], $headers);
+        self::assertSame(200, $preview['status'], $preview['body']);
+        $created = $this->request('/api/v1/orders', 'POST', [
+            'address_id' => $address['json']['data']['id'],
+            'quote_token' => $preview['json']['data']['quote_token'],
+            'payment_method' => 'payos',
+        ], $headers);
+        self::assertSame(201, $created['status'], $created['body']);
+        self::assertSame('payos', $created['json']['data']['payment_method']);
+        self::assertArrayHasKey('reference', $created['json']['data']['payment']);
+        self::assertArrayHasKey('expires_at', $created['json']['data']['payment']);
+        return [$created['json']['data'], $headers, $variant, $stock, (string) $customer['user']['id']];
+    }
+
+    private function signedWebhook(int $orderCode, int $amount, string $transactionId, string $linkId): array
+    {
+        $data = [
+            'orderCode' => $orderCode, 'amount' => $amount, 'reference' => $transactionId,
+            'code' => '00', 'desc' => 'Success', 'currency' => 'VND', 'paymentLinkId' => $linkId,
+        ];
+        $signature = hash_hmac('sha256', PayosWebhookVerifier::canonicalize($data), (string) getenv('PAYOS_CHECKSUM_KEY'));
+        return $this->request('/api/v1/payments/payos/webhook', 'POST', ['code' => '00', 'data' => $data, 'signature' => $signature]);
+    }
+
+    private function mockLinkId(int $orderCode): string
+    {
+        return 'mock_' . substr(hash('sha256', 'threadline-payos-' . $orderCode), 0, 32);
+    }
+
+    private function adminHeaders(): array
+    {
+        $pdo = TestDatabaseGuard::connect();
+        $id = (string) $pdo->query("SELECT id FROM users WHERE email='admin@threadline.local'")->fetchColumn();
+        self::assertNotSame('', $id);
+        return $this->bearer((new TokenService())->issue($id)['access_token']);
+    }
+
+    private function variant(string $sku): array
+    {
+        $response = $this->request('/api/v1/products/slug/ao-thun-relax');
+        self::assertSame(200, $response['status'], $response['body']);
+        foreach ($response['json']['data']['variants'] as $variant) if ($variant['sku'] === $sku) return $variant;
+        self::fail('Expected seeded variant was not found.');
+    }
+
+    private function currentStock(string $variantId): int
+    {
+        $statement = TestDatabaseGuard::connect()->prepare('SELECT stock_quantity FROM product_variants WHERE id=:id');
+        $statement->execute(['id' => $variantId]);
+        return (int) $statement->fetchColumn();
+    }
+
+    private function orderStatus(string $orderId): string
+    {
+        $statement = TestDatabaseGuard::connect()->prepare('SELECT order_status FROM orders WHERE id=:id');
+        $statement->execute(['id' => $orderId]);
+        return (string) $statement->fetchColumn();
+    }
+
+    private function orderPaymentStatus(string $orderId): string
+    {
+        $statement = TestDatabaseGuard::connect()->prepare('SELECT payment_status FROM orders WHERE id=:id');
+        $statement->execute(['id' => $orderId]);
+        return (string) $statement->fetchColumn();
+    }
+
+    private function runExpiryWorker(array $command): array
+    {
+        $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__, 2));
+        self::assertIsResource($process);
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return ['exit_code' => proc_close($process), 'stdout' => (string) $stdout, 'stderr' => (string) $stderr];
+    }
+
+    private function removeCustomerAndOrder(string $customerId, ?array $variant = null, ?int $stock = null): void
+    {
+        $pdo = TestDatabaseGuard::connect();
+        $orders = $pdo->prepare('SELECT id FROM orders WHERE user_id=:id');
+        $orders->execute(['id' => $customerId]);
+        foreach ($orders->fetchAll(PDO::FETCH_COLUMN) as $orderId) {
+            $pdo->prepare('DELETE FROM payment_webhook_events WHERE payos_order_code IN (SELECT payos_order_code FROM payments WHERE order_id=:id)')->execute(['id' => $orderId]);
+            $pdo->prepare('DELETE FROM payments WHERE order_id=:id')->execute(['id' => $orderId]);
+            $pdo->prepare('DELETE FROM order_status_histories WHERE order_id=:id')->execute(['id' => $orderId]);
+            $pdo->prepare('DELETE FROM order_items WHERE order_id=:id')->execute(['id' => $orderId]);
+            $pdo->prepare('DELETE FROM orders WHERE id=:id')->execute(['id' => $orderId]);
+        }
+        $cart = $pdo->prepare('SELECT id FROM carts WHERE user_id=:id');
+        $cart->execute(['id' => $customerId]);
+        if (($cartId = $cart->fetchColumn()) !== false) {
+            $pdo->prepare('DELETE FROM cart_items WHERE cart_id=:id')->execute(['id' => $cartId]);
+            $pdo->prepare('DELETE FROM carts WHERE id=:id')->execute(['id' => $cartId]);
+        }
+        $pdo->prepare('DELETE FROM user_addresses WHERE user_id=:id')->execute(['id' => $customerId]);
+        $pdo->prepare('DELETE FROM password_resets WHERE user_id=:id')->execute(['id' => $customerId]);
+        $pdo->prepare('DELETE FROM users WHERE id=:id')->execute(['id' => $customerId]);
+        if ($variant !== null && $stock !== null) {
+            $pdo->prepare('UPDATE product_variants SET stock_quantity=:stock WHERE id=:id')->execute(['stock' => $stock, 'id' => $variant['id']]);
+        }
+    }
+}
