@@ -103,7 +103,7 @@ export function StorefrontLayout({
             </summary>
             <nav
               aria-label="Danh mục chính"
-              className="absolute left-0 top-[calc(100%+0.5rem)] z-50 min-w-48 border border-input bg-background p-2"
+              className="absolute left-0 top-[calc(100%+0.5rem)] z-50 max-h-[calc(100dvh-9rem)] min-w-48 overflow-y-auto overscroll-contain border border-input bg-background p-2"
             >
               <a
                 href="/products"
@@ -111,6 +111,22 @@ export function StorefrontLayout({
               >
                 Sản phẩm
               </a>
+              <div className="my-1 border-y border-border-subtle py-1">
+                <a
+                  href={accountHref}
+                  className="flex min-h-11 items-center px-3 text-sm font-medium hover:bg-secondary"
+                >
+                  Tài khoản
+                </a>
+                {canManageStore ? (
+                  <a
+                    href="/admin/orders"
+                    className="flex min-h-11 items-center px-3 text-sm font-medium hover:bg-secondary"
+                  >
+                    Trang quản trị
+                  </a>
+                ) : null}
+              </div>
               {parentCategories.map((category) => (
                 <a
                   key={category.id}
@@ -120,13 +136,6 @@ export function StorefrontLayout({
                   {category.name}
                 </a>
               ))}
-              <a
-                href={accountHref}
-                className="mt-1 flex min-h-11 items-center border-t border-border-subtle px-3 text-sm font-medium hover:bg-secondary"
-              >
-                Tài khoản
-              </a>
-              {canManageStore ? <a href="/admin/orders" className="flex min-h-11 items-center px-3 text-sm font-medium hover:bg-secondary">Trang quản trị</a> : null}
             </nav>
           </details>
 
