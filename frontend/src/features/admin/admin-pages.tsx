@@ -98,13 +98,13 @@ function AdminShell({ children, current }: { children: ReactNode; current: strin
   const links = [["products", "/admin/products", "Sản phẩm"], ["categories", "/admin/categories", "Danh mục"], ["orders", "/admin/orders", "Đơn hàng"]];
   return <div className="min-h-screen bg-muted text-foreground md:flex">
     <div className="flex min-h-16 items-center justify-between border-b border-border bg-background px-5 md:hidden">
-      <a className="font-sans text-xl font-semibold tracking-tight" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
+      <a className="inline-flex min-h-11 items-center font-sans text-xl font-semibold tracking-tight" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
       <button ref={trigger} type="button" className={buttonClass} aria-expanded={open} aria-controls="admin-nav" onClick={() => setOpen(value => !value)}>
         {open ? "Đóng menu quản trị" : "Mở menu quản trị"}
       </button>
     </div>
     <nav id="admin-nav" aria-label="Điều hướng quản trị" className={`${open ? "block" : "hidden"} border-b border-border bg-background px-5 pb-4 md:sticky md:top-0 md:block md:h-screen md:min-h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r md:px-6 md:py-8`}>
-      <a className="hidden font-sans text-xl font-semibold tracking-tight md:inline-flex" href="/admin/orders">Threadline <span className="ml-2 self-center text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
+      <a className="hidden min-h-11 items-center font-sans text-xl font-semibold tracking-tight md:inline-flex" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
       <div className="mt-2 grid gap-2 md:mt-8">
         {links.map(([key, href, label]) => {
           const Icon = key === "products" ? Package2 : key === "categories" ? Layers3 : ClipboardList;
@@ -434,6 +434,8 @@ export function AdminCategoriesPage() {
   const [categoryFieldErrors, setCategoryFieldErrors] = useState<Record<string, string>>({});
   const [formOpen, setFormOpen] = useState(false);
   const categoryNameInput = useRef<HTMLInputElement>(null);
+  const addCategoryButton = useRef<HTMLButtonElement>(null);
+  const dialogOpener = useRef<HTMLElement | null>(null);
   const loadId = useRef(0);
   const mounted = useRef(false);
   const queryString = query.toString();
@@ -490,7 +492,8 @@ export function AdminCategoriesPage() {
     setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true });
     setCategoryFieldErrors({});
   }
-  function editCategory(row: Category) {
+  function editCategory(row: Category, opener: HTMLElement) {
+    dialogOpener.current = opener;
     setForm({ id: String(row.id), parent_id: row.parent_id ? String(row.parent_id) : "", name: row.name, slug: row.slug, sort_order: String(row.sort_order), is_active: row.is_active });
     setCategoryFieldErrors({});
     setFormOpen(true);
@@ -519,7 +522,7 @@ export function AdminCategoriesPage() {
   }
   return <AdminShell current="categories"><Dialog open={formOpen} onOpenChange={nextOpen => nextOpen ? setFormOpen(true) : closeForm()}>
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm text-muted-foreground">Quản trị / Catalog</p><h1 className="mt-2 font-display text-4xl">Danh mục</h1></div>
-      <DialogTrigger asChild><button type="button" className={primaryClass} onClick={() => { setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true }); setCategoryFieldErrors({}); }}>+ Thêm danh mục</button></DialogTrigger>
+      <DialogTrigger asChild><button ref={addCategoryButton} type="button" className={primaryClass} onClick={event => { dialogOpener.current = event.currentTarget; setForm({ id: "", parent_id: "", name: "", slug: "", sort_order: "0", is_active: true }); setCategoryFieldErrors({}); }}>+ Thêm danh mục</button></DialogTrigger>
     </header>
     {error && <p role="alert" className="mt-4">{error}</p>}
     {message && <p role="status" className="mt-4">{message}</p>}
@@ -528,7 +531,11 @@ export function AdminCategoriesPage() {
       <AdminSelect label="Trạng thái" value={query.get("is_active") ?? "__all__"} onChange={value => filterChange("is_active", value === "__all__" ? "" : value)} placeholder="Tất cả" options={[{ value: "__all__", label: "Tất cả" }, { value: "true", label: "Đang hoạt động" }, { value: "false", label: "Đã vô hiệu hóa" }]} />
     </div>
     <LabelField label="Tìm danh mục theo tên hoặc slug"><input type="search" autoComplete="off" className={`${inputClass} mt-4`} value={search} onChange={event => setSearch(event.target.value)} /></LabelField>
-    <DialogContent showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); categoryNameInput.current?.focus(); }}>
+    <DialogContent showCloseButton={false} onOpenAutoFocus={event => { event.preventDefault(); categoryNameInput.current?.focus(); }} onCloseAutoFocus={event => {
+      event.preventDefault();
+      const opener = dialogOpener.current;
+      (opener?.isConnected ? opener : addCategoryButton.current)?.focus();
+    }}>
       <form onSubmit={submit} className="grid gap-4">
         <div className="flex items-start justify-between gap-4"><DialogHeader><DialogTitle className="font-display text-2xl font-normal">{form.id ? "Chỉnh sửa danh mục" : "Thêm danh mục"}</DialogTitle></DialogHeader><DialogClose asChild><button type="button" className={buttonClass}>Đóng</button></DialogClose></div>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -542,9 +549,9 @@ export function AdminCategoriesPage() {
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4"><DialogClose asChild><button type="button" className={buttonClass}>Hủy</button></DialogClose><button disabled={busy} className={primaryClass}>{busy ? "Đang lưu…" : "Lưu danh mục"}</button></div>
       </form>
     </DialogContent>
-    <div className="mt-5 overflow-hidden border border-border bg-background" aria-busy={busy}>{busy ? <p role="status" className="min-h-64 py-12 text-center">Đang tải danh mục…</p> : visibleRows.length ? <>
-      <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách danh mục</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Danh mục cha</th><th scope="col" className="px-4 py-3 font-medium">Thứ tự</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{visibleRows.map(row => <tr key={row.id}><th scope="row" className="px-4 py-3 font-medium">{row.parent_id ? <span className="pl-4">↳ </span> : null}{row.name}<span className="mt-1 block text-xs font-normal text-muted-foreground">{row.slug}</span></th><td className="px-4 py-3">{all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</td><td className="px-4 py-3">{row.sort_order}</td><td className="px-4 py-3"><StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></td><td className="px-4 py-3"><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={() => editCategory(row)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></td></tr>)}</tbody></table>
-      <div className="divide-y divide-border md:hidden">{visibleRows.map(row => <article key={row.id} className="grid gap-2 p-4"><div><h2 className="font-medium">{row.parent_id ? "↳ " : ""}{row.name}</h2><p className="text-sm text-muted-foreground">{row.slug}</p></div><p className="text-sm">Danh mục cha: {all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</p><p className="flex items-center gap-2 text-sm">Thứ tự {row.sort_order} · <StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></p><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={() => editCategory(row)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></article>)}</div>
+     <div className="mt-5 overflow-hidden border border-border bg-background" aria-busy={busy}>{busy ? <p role="status" className="min-h-64 py-12 text-center">Đang tải danh mục…</p> : visibleRows.length ? <>
+       <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách danh mục</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Danh mục cha</th><th scope="col" className="px-4 py-3 font-medium">Thứ tự</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{visibleRows.map(row => <tr key={row.id}><th scope="row" className="px-4 py-3 font-medium">{row.parent_id ? <span className="pl-4">↳ </span> : null}{row.name}<span className="mt-1 block text-xs font-normal text-muted-foreground">{row.slug}</span></th><td className="px-4 py-3">{all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</td><td className="px-4 py-3">{row.sort_order}</td><td className="px-4 py-3"><StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></td><td className="px-4 py-3"><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></td></tr>)}</tbody></table>
+       <div className="divide-y divide-border md:hidden">{visibleRows.map(row => <article key={row.id} className="grid gap-2 p-4"><div><h2 className="font-medium">{row.parent_id ? "↳ " : ""}{row.name}</h2><p className="text-sm text-muted-foreground">{row.slug}</p></div><p className="text-sm">Danh mục cha: {all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</p><p className="flex items-center gap-2 text-sm">Thứ tự {row.sort_order} · <StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></p><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></article>)}</div>
     </> : <p className="min-h-64 py-12 text-center">{search.trim() ? "Không có danh mục phù hợp trên trang hiện tại." : query.size ? "Không có danh mục phù hợp." : "Chưa có danh mục."}</p>}</div>
     <Pagination meta={meta} change={page => { const next = new URLSearchParams(query); next.set("page", String(page)); setUrl("/admin/categories", next); }} />
    </Dialog></AdminShell>;
