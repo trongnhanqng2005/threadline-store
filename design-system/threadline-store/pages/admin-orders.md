@@ -62,3 +62,18 @@
 - Hành vi giao hàng, resolve yêu cầu hủy, restock và COD kế thừa [Slice 4 — Admin lõi, mục 3.1–4.4](../../../docs/specs/slice-4-admin-core.md).
 - Dùng đúng route/body/status đã ghi trong [Admin Backoffice API](../../../docs/api/05-admin-backoffice.md): status PATCH hiện có cho vận hành/duyệt/từ chối và payment-status PATCH hiện có cho COD. Không thêm endpoint hoặc response field trong page override.
 - API order detail đã công bố `cancel_reason` và `status_history`; hiển thị lý do khách từ dữ liệu đã lưu, không yêu cầu nhân viên gửi lại. Customer request chỉ từ `pending` theo [Slice 3 API](../../../docs/api/03-checkout-coupons-and-orders.md).
+
+## Navigation và UI handoff cho lượt triển khai
+
+- Trong admin shell, wordmark sans Threadline và badge chữ “ADMIN” đứng cùng khu nhận diện; sidebar active state dùng token hiện hữu và `aria-current="page"`. Link “Xem cửa hàng” ở desktop/mobile dẫn về `/`.
+- Kế thừa canvas stone nhẹ/card trắng, hairline, góc vuông, surface phẳng, Lora cho heading và system sans cho dữ liệu. Không dùng palette/font CLI aggregate, không thêm màu/token admin. Order status và payment status là hai badge có nhãn chữ riêng; khác nhau về nghĩa ngay cả khi không nhìn màu.
+- Desktop table có header ngữ nghĩa, search theo field đang được API hỗ trợ, shadcn Select order/payment status, date filters, action/link có nhãn và pagination. Giữ query contract hiện hữu (`q`, `order_status`, `payment_status`, `from`, `to`, `page`) cùng debounce/reset semantics; không thêm API request/field. Mobile dùng order cards; filter modal giữ draft/Apply/Reset/Escape/focus behavior đã mô tả ở trên, không horizontal overflow.
+- Chi tiết đơn trình bày snapshot và status history trước nhóm hành động. Mutation pending khóa submit lặp; success hiển thị status, refetch dữ liệu và giữ focus hợp lý; lỗi `401`/`403`/`404`/`409`/`422` và network vẫn phân biệt. Các confirm và transition COD/cancel không đổi.
+- Acceptance additions: chụp `/admin/orders` ở 1440/1100/375; tại 1100 toolbar/table không chồng, tại 375 filter/card usable; không overflow. Kiểm tra table/select/modal keyboard, labels, focus, 2 status badge, page/query/back preservation và pending/error/success.
+
+### CLI evidence cho handoff
+
+- Persist query `admin order processing list status` qua `--design-system --persist --page admin-orders`; aggregate gợi ý App Shell, palette/font khác MASTER bị loại.
+- UX query `admin orders table status filters` trả table responsive handling (Medium), form submit feedback (High), và contextual live badge updates (High). Áp dụng cards trên mobile, submit feedback, status bằng nhãn và thông báo có ngữ cảnh.
+- Icons query `accessible icon button label` (retry sau query đầu `order status badge icons`) gợi ý contextual semantics, accessible names và decorative icon hidden. Dùng Lucide hiện có, giữ visible text cho trạng thái.
+- React query `React order filters query state` gợi ý state cục bộ, async transition và typed handlers; triển khai theo component hiện có, không tạo state abstraction không cần.

@@ -10,9 +10,13 @@ Read CONSTRAINTS.md before writing code. Do not weaken it to make a change pass.
 
 ### Work Order và ủy quyền
 
-- Với công việc nhiều bước hoặc được ủy quyền, orchestrator chịu trách nhiệm đọc bối cảnh liên quan và viết Work Order có mục tiêu, đường dẫn/tệp cần đọc hoặc sửa, ràng buộc cứng, skill bắt buộc, tiêu chí nghiệm thu và cách kiểm chứng. Không chuyển một yêu cầu cụt lủn cho executor rồi xem đó là kế hoạch.
-- Khi Work Order chỉ định `gpt-6-luna` và runtime hỗ trợ model đó, Luna là executor; một lượt Luna verifier độc lập phải kiểm tra kết quả và bằng chứng. Orchestrator kiểm soát diff và báo cáo cuối. Verifier phải tách khỏi lượt triển khai; nếu runtime không hỗ trợ model được yêu cầu hoặc không cung cấp verifier độc lập, nêu rõ giới hạn thay vì tự nhận đã xác minh.
-- Báo model và effort được yêu cầu trong Work Order. Báo thêm model/effort thực tế chỉ khi runtime metadata cho phép quan sát; nếu không, nói rõ metadata không khả dụng và không suy đoán.
+- Orchestrator thuần điều phối: đọc tài liệu cần thiết, phân rã công việc, viết Work Order, giao đúng phạm vi, kiểm tra bằng chứng/diff và tổng hợp báo cáo; không tự nhận thay vai trò executor, reviewer hoặc verifier.
+- Mọi Work Order phải có đúng năm phần: **(1) mục tiêu; (2) phạm vi và file cần đọc/sửa; (3) điều cấm và ràng buộc; (4) các bước; (5) nghiệm thu và bằng chứng cần trả về**. Nêu rõ skill bắt buộc, model/effort yêu cầu, quyền đọc/sửa, cách kiểm chứng và điều kiện dừng phù hợp.
+- Tối đa ba subagent hoạt động song song. Giao quyền sở hữu file tách biệt; không để nhiều agent cùng sửa một file. Dùng subagent cho phần độc lập như discovery, review hoặc kiểm chứng khi giúp tăng chất lượng/tốc độ; không ủy quyền phần phụ thuộc chặt.
+- Phân vai **Author ≠ Reviewer ≠ Verifier**. Reviewer độc lập phản biện thay đổi; verifier độc lập kiểm tra kết quả và bằng chứng. Nếu runtime không hỗ trợ model/effort được yêu cầu hoặc không cung cấp vai trò độc lập, nêu rõ giới hạn và không tự nhận đã xác minh.
+- Áp dụng **Zero Blind Trust**: orchestrator đọc diff cuối, đối chiếu từng thay đổi với Work Order, kiểm tra bằng chứng thay vì tin báo cáo của executor. Nếu phát hiện vấn đề, gửi Remediation Work Order cho đúng chủ sở hữu file, nêu vị trí, bằng chứng, sửa đổi cần thiết và cách nghiệm thu; sau đó kiểm tra lại.
+- Luồng OpenCode CLI được phép dùng `openai/gpt-6-luna#high` qua Bridge Codex `gpt-6-luna` cho công việc triển khai TSX/CSS/shadcn, Data Table, Sheet/Dialog, điều hướng, Playwright, bản nháp docs và refactor nhỏ. Codex subagent `gpt-6-luna` dùng cho discovery, spec, UI/UX, sửa lỗi phức tạp, review/verification độc lập, DevTools và Git. Không giả định subagent kế thừa model chính.
+- Work Order và báo cáo ghi model/effort yêu cầu. Chỉ ghi model/effort thực tế nếu runtime metadata cho phép quan sát; nếu không, ghi rõ metadata không khả dụng và không suy đoán.
 
 ## Kiến trúc monorepo
 
@@ -45,13 +49,14 @@ Mọi tác vụ thiết kế, triển khai hoặc review giao diện phải bắ
      python .agents/skills/ui-ux-pro-max/scripts/search.py "clothing storefront account registration responsive form" --design-system --persist --page "auth" --project-name "Threadline Store" --output-dir $projectRoot
      ```
      CLI xác nhận `--page` cần `--persist`, các cờ lưu cần `--design-system`; file Master/page đã tồn tại sẽ được bỏ qua nếu không có `--force`. Không dùng `--force` nếu chưa được người dùng cho phép.
-  4. **UX evidence:** chạy hai truy vấn riêng; CLI không cho kết hợp `--domain` với `--stack`:
+  4. **UX evidence:** chạy ba truy vấn riêng cho UX, icon và React; CLI không cho kết hợp `--domain` với `--stack`:
      ```powershell
      python .agents/skills/ui-ux-pro-max/scripts/search.py "accessible auth form validation focus" --domain ux
+     python .agents/skills/ui-ux-pro-max/scripts/search.py "account registration user profile" --domain icons
      python .agents/skills/ui-ux-pro-max/scripts/search.py "React auth form state validation" --stack react
      ```
      Ghi checklist UX cụ thể và kết quả truy vấn vào `design-system/threadline-store/pages/<ten-trang>.md`; checklist phải bao gồm trạng thái và tương tác của trang, không chỉ các quy tắc chung.
-  5. **Implement and review:** triển khai bằng `ui-styling` theo token/component hiện có. Design Reviewer độc lập đối chiếu checklist với tương tác thật, gồm hiện/ẩn mật khẩu khi có, keyboard/focus, validation/error/loading state và tính nhất quán thương hiệu. Kiểm tra trên trình duyệt ở desktop và mobile; Console sạch không thay thế review tương tác.
+  5. **Implement and review:** chỉ sau khi page override được reviewer duyệt mới triển khai bằng `ui-styling` và shadcn/ui theo token/component hiện có. Design Reviewer độc lập dùng Chrome DevTools kiểm tra tương tác thực ở 1440px, 1100px và 375px, đối chiếu checklist, keyboard/focus, validation/error/loading state, tính nhất quán thương hiệu và Console. Console sạch không thay thế review tương tác.
 - Dùng `design-system` để ghi lại quyết định cần bổ sung trong tài liệu hiện có: phân cấp thị giác, typography, màu, spacing, hình ảnh, token, component, trạng thái và responsive. Dùng `brand` cho nhận diện/giọng điệu, `banner-design` cho banner chiến dịch, `slides` cho bài trình bày HTML, và `design` cho công việc cần nhiều chuyên môn trong bộ hoặc xử lý logo/icon. Các skill ngoài bộ bảy chỉ được quan sát/đo/đối chiếu lỗi giao diện, không quyết định thẩm mỹ.
 
 ### Kiểm tra và chẩn đoán trình duyệt
@@ -64,9 +69,10 @@ Các skill ngoài bộ thiết kế chỉ được quan sát, đo đạc, đối
 
 ### Đặc tả, triển khai và review
 
-- Hai collection có tên repo là `addyosmani/agent-skills` và `nextlevelbuilder/ui-ux-pro-max-skill`; trong workspace phải gọi các skill thực tế tương ứng ở `.agents/skills/`, không dùng tên collection hay slash command không tồn tại như skill. Với feature/bug code, dùng trình tự: đọc `CONSTRAINTS.md` → `interview-me` khi còn điểm mơ hồ/quyết định UX cần người dùng chốt → `spec-driven-development` → `planning-and-task-breakdown` (khi có nhiều bước, lập Work Order chi tiết trước khi giao) → `incremental-implementation` → `code-simplification` → chạy đủ Unit + Integration + E2E → review kỹ thuật bằng `code-review-and-quality` và rà bảo mật bằng `security-and-hardening` ở hai lượt độc lập → `shipping-and-launch` khi chuẩn bị phát hành. Skill engineering chỉ định nghĩa yêu cầu/hành vi kỹ thuật; mọi quyết định thẩm mỹ thuộc bộ bảy UI/UX.
+- Trong repo chỉ dùng đúng hai bộ skill: `addyosmani/agent-skills` và `nextlevelbuilder/ui-ux-pro-max-skill`. Gọi skill thực tế tương ứng trong `.agents/skills/`; không dùng tên collection hoặc slash command không tồn tại như skill. Chỉ bộ bảy skill UI/UX của `nextlevelbuilder/ui-ux-pro-max-skill` được quyết định và triển khai giao diện; skill engineering chỉ định nghĩa yêu cầu/hành vi kỹ thuật.
+- Với feature/bug code, theo trình tự: đọc `CONSTRAINTS.md` → `interview-me` khi còn điểm mơ hồ/quyết định UX cần người dùng chốt → `spec-driven-development` → `planning-and-task-breakdown` (nếu nhiều bước, viết Work Order đủ năm phần trước khi giao) → `incremental-implementation` → `code-simplification` → chạy đủ Unit + Integration + E2E theo database/test policy → review kỹ thuật bằng `code-review-and-quality` và rà bảo mật bằng `security-and-hardening` ở hai lượt độc lập → `shipping-and-launch` khi chuẩn bị phát hành.
 - Dùng `api-and-interface-design` cho hợp đồng API và ranh giới module. Dùng `test-driven-development` khi cần kiểm chứng logic backend/API/hành vi chức năng. TDD là tùy chọn với logic frontend cần bảo vệ khỏi hồi quy; không yêu cầu test mới chỉ vì thay đổi thẩm mỹ. Dùng `debugging-and-error-recovery` để tìm nguyên nhân lỗi, `performance-optimization` cho hiệu năng tổng thể và `debug-optimize-lcp` khi cần đo riêng LCP trên trình duyệt.
-- Dùng `doubt-driven-development` khi cần phản biện giả định có ảnh hưởng lớn. Dùng `git-workflow-and-versioning` cho thao tác Git, `ci-cd-and-automation` cho pipeline. Các skill này áp dụng theo yêu cầu công việc và theo giới hạn về UI ở trên.
+- Dùng `doubt-driven-development` khi cần phản biện giả định có ảnh hưởng lớn. Dùng `git-workflow-and-versioning` cho thao tác Git, `ci-cd-and-automation` cho pipeline. Khi hướng dẫn cleanup branch/worktree trong Git skill xung đột với chính sách repo này, `AGENTS.md` được ưu tiên: giữ feature branch local và remote sau merge; không tự merge hoặc xóa branch/worktree, chỉ thực hiện theo lệnh rõ ràng của người dùng. Các skill này áp dụng theo yêu cầu công việc và theo giới hạn về UI ở trên.
 
 ## Báo cáo kết quả
 

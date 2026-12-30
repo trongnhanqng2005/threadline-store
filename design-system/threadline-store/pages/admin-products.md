@@ -63,3 +63,19 @@
 ## Đề xuất mới và câu hỏi còn mở
 
 - Hợp đồng thao tác sản phẩm/danh mục/biến thể/ảnh nằm tại [Admin Backoffice API](../../../docs/api/05-admin-backoffice.md); các quyết định phạm vi catalog và quy tắc ảnh nằm trong [Slice 4, mục 3–4.3](../../../docs/specs/slice-4-admin-core.md). Triển khai UI phải theo các nguồn này, không thêm CRUD màu/size, field hay request chưa được mô tả.
+
+## Navigation và UI handoff cho lượt triển khai
+
+- Trong admin shell, wordmark sans Threadline và badge chữ “ADMIN” đứng cùng khu nhận diện; sidebar có active state theo token hiện có và `aria-current="page"`. “Xem cửa hàng” luôn về `/`, dùng link có nhãn ở desktop và mobile.
+- Kế thừa canvas stone nhẹ/card trắng, hairline, góc vuông, flat surface, Lora heading và system sans UI từ MASTER. Không dùng palette/font CLI gợi ý, không thêm màu trạng thái/token admin. Status badge phải chứa nhãn tiếng Việt; màu là bổ trợ.
+- Danh sách sản phẩm dùng table semantic với header, search, shadcn Select cho category/status nếu các query API hiện hỗ trợ, status badge và pagination. Search/query serialization chỉ theo hành vi hiện có; không tạo tham số hoặc request API mới. Mobile chuyển sang cụm row/card dọc, filter mở dialog có quản lý focus, không cuộn ngang trang.
+- “+ Thêm sản phẩm” mở form theo lifecycle hiện tại; form chia thông tin, variants, images. Nếu API yêu cầu lưu record trước upload ảnh thì giữ trình tự đó. Tên sản phẩm liên quan được autocomplete chỉ từ dữ liệu/lookup hiện có; debounce khi tìm, hiển thị loading/empty/error, chọn kết quả bằng bàn phím và không gọi N+1 product requests. Nếu cảnh báo hiện tại liên quan autocomplete tên sản phẩm, sửa bằng việc nêu label/helper và giá trị lựa chọn rõ ràng, giữ validation/API contract, không đổi sang nhập liệu tự do.
+- Form create/edit hiển thị label, field validation cạnh input, pending disable double-submit, thành công thông báo và giữ context, lỗi mạng/`401`/`403`/`404`/`409`/`422` giữ dữ liệu có thể sửa. Sheet/Dialog có heading, Escape, nút đóng, focus containment/return nếu modal.
+- Acceptance additions: chụp route `/admin/products` ở 1440/1100/375; tại 375 không horizontal overflow, controls ≥44px, status readable bằng text, keyboard search/Select/dialog/row action hoạt động. Kiểm tra cụ thể autocomplete warning và ghi lại cảnh báo nếu không tái hiện được.
+
+### CLI evidence cho handoff
+
+- Persist query `admin apparel product catalog` qua `--design-system --persist --page admin-products`; aggregate trả App Shell nhưng đề xuất palette/font khác Master nên chỉ giữ layout shell.
+- UX query `admin products table filters responsive` trả table handling/mobile alternatives (Medium), horizontal overflow (High), viewport meta (High). Áp dụng card/stack layout đã chốt để đáp ứng yêu cầu overflow 0.
+- Icons query `accessible icon button label` (retry khi query đầu `admin data table action icon labels` trả 0) trả contextual icon semantics: decorative icon ẩn, icon-only action có accessible name. Dùng Lucide React theo package dependency, không đổi thư viện.
+- React query `React admin product autocomplete state` gợi ý local input state, action transitions và typed change handlers. Giữ state gọn theo component và dùng typed handlers; không buộc chuyển sang React Actions nếu code/API chưa cần.

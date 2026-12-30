@@ -35,6 +35,7 @@ export function StorefrontLayout({
 
   const storeName = settings?.store_name || "Threadline";
   const accountHref = auth.status === "guest" || auth.status === "locked" ? "/login" : "/account";
+  const canManageStore = auth.status === "authenticated" && ["staff", "admin"].includes(auth.user?.role_code ?? "");
   const parentCategories = (categories ?? []).filter(
     (category) => category.parent_id === null,
   );
@@ -125,6 +126,7 @@ export function StorefrontLayout({
               >
                 Tài khoản
               </a>
+              {canManageStore ? <a href="/admin/orders" className="flex min-h-11 items-center px-3 text-sm font-medium hover:bg-secondary">Trang quản trị</a> : null}
             </nav>
           </details>
 
@@ -145,6 +147,7 @@ export function StorefrontLayout({
               <UserRound aria-hidden="true" className="size-5" strokeWidth={1.6} />
               <span className="hidden 2xl:inline">Tài khoản</span>
             </a>
+            {canManageStore ? <a href="/admin/orders" className="hidden min-h-11 items-center px-2 text-sm underline-offset-4 hover:underline min-[801px]:inline-flex">Trang quản trị</a> : null}
             <a
               href="/cart"
               aria-label="Giỏ hàng"
