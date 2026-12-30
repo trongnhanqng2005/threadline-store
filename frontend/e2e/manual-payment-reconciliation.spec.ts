@@ -62,6 +62,7 @@ test("staff resolves an unresolved PayOS case with evidence and the queue remove
   await execFileAsync("php", [helperPath, fixture.paymentId, fixture.email], { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
 
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(page).toHaveURL(/\/login\?logged_out=1(?:&server_unconfirmed=1)?$/);
   await page.goto("/login");
   await page.getByLabel("Email").fill(fixture.email);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("ThreadlineReconciliation!2026");
