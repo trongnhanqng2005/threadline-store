@@ -47,7 +47,9 @@ test("admin cannot add products to the customer cart while guest and customer ca
   await expect(adminAddButton).toBeDisabled();
   const note = page.getByText("Tài khoản quản trị không dùng giỏ hàng khách hàng", { exact: true });
   await expect(note).toBeVisible();
-  await expect(adminAddButton).toHaveAttribute("aria-describedby", await note.getAttribute("id"));
+  const noteId = await note.getAttribute("id");
+  expect(noteId).toBeTruthy();
+  expect(await adminAddButton.getAttribute("aria-describedby")).toBe(noteId);
   await expect(page.getByRole("status").filter({ hasText: "Đã thêm sản phẩm vào giỏ hàng" })).toHaveCount(0);
 });
 
