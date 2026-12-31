@@ -62,7 +62,7 @@ final class PaymentGatewayTest extends TestCase
                 'counterAccountBankName' => null,
                 'counterAccountName' => 'SYNTHETIC PAYER',
                 'counterAccountNumber' => 'SYNTHETIC-TRANSFER',
-                'description' => 'Thanh toán đã nhận',
+                'description' => 'Thanh toán đã nhận https://bank.example/receipt',
                 'reference' => 'TXN-SYNTHETIC-1',
                 'transactionDateTime' => '2026-01-01 00:00:00',
                 'virtualAccountName' => null,
@@ -71,7 +71,14 @@ final class PaymentGatewayTest extends TestCase
             'canceledAt' => null,
             'cancellationReason' => null,
         ];
-        $serialized = 'amount=33000&amountPaid=33000&amountRemaining=0&canceledAt=&cancellationReason=&createdAt=2026-01-01T00:00:00.000Z&id=LINK-SYNTHETIC-1&orderCode=987654321&status=PAID&transactions=[{"accountNumber":"SYNTHETIC-ACCOUNT","amount":33000,"counterAccountBankId":"SYNTHETIC-BANK","counterAccountBankName":null,"counterAccountName":"SYNTHETIC PAYER","counterAccountNumber":"SYNTHETIC-TRANSFER","description":"Thanh toán đã nhận","reference":"TXN-SYNTHETIC-1","transactionDateTime":"2026-01-01 00:00:00","virtualAccountName":null,"virtualAccountNumber":null}]';
+        $serialized = 'amount=33000&amountPaid=33000&amountRemaining=0&canceledAt=&cancellationReason='
+            . '&createdAt=2026-01-01T00:00:00.000Z&id=LINK-SYNTHETIC-1&orderCode=987654321'
+            . '&status=PAID&transactions=[{"accountNumber":"SYNTHETIC-ACCOUNT","amount":33000'
+            . ',"counterAccountBankId":"SYNTHETIC-BANK","counterAccountBankName":null'
+            . ',"counterAccountName":"SYNTHETIC PAYER","counterAccountNumber":"SYNTHETIC-TRANSFER"'
+            . ',"description":"Thanh toán đã nhận https://bank.example/receipt"'
+            . ',"reference":"TXN-SYNTHETIC-1","transactionDateTime":"2026-01-01 00:00:00"'
+            . ',"virtualAccountName":null,"virtualAccountNumber":null}]';
         $signature = hash_hmac('sha256', $serialized, 'test-checksum');
         $invalidSignature = ($signature[0] === '0' ? '1' : '0') . substr($signature, 1);
         $tamperedData = $data;
