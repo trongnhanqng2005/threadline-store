@@ -22,6 +22,10 @@ async function signIn(page: import("@playwright/test").Page, email: string, pass
   await expect(page).toHaveURL(/\/admin\/orders$/);
 }
 
+function orderStatusSummary(page: import("@playwright/test").Page) {
+  return page.getByRole("heading", { name: /^ORD-/ }).locator("xpath=following-sibling::p[1]");
+}
+
 async function makeCustomerOrder(page: import("@playwright/test").Page, label: string) {
   const suffix = `${Date.now()}-${randomInt(1000, 9999)}`;
   const email = `slice4-${label}-${suffix}@example.test`;
@@ -97,7 +101,10 @@ test("admin filters and URL state survive refresh, and delivered COD is a separa
   await page.getByRole("button", { name: "Xác nhận đã giao" }).click();
   await expect(page.getByRole("button", { name: "Xác nhận đã thu COD" })).toBeVisible();
   await page.getByRole("button", { name: "Xác nhận đã thu COD" }).click();
-  await expect(page.getByText(/Đã giao · COD · Đã thanh toán/)).toBeVisible();
+  const summary = orderStatusSummary(page);
+  await expect(summary).toContainText("Đã giao");
+  await expect(summary).toContainText("COD");
+  await expect(summary).toContainText("Đã thanh toán");
 
   await page.setViewportSize({ width: 1100, height: 844 });
   await page.goto("/admin/orders?order_status=delivered");
@@ -148,7 +155,10 @@ test("admin cancellation approval is confirmed and returns to the query-preservi
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Duyệt hủy" }).click();
   await expect(page.getByText("Đã duyệt yêu cầu hủy.", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Đã hủy · COD · Chưa thanh toán/)).toBeVisible();
+  const summary = orderStatusSummary(page);
+  await expect(summary).toContainText("Đã hủy");
+  await expect(summary).toContainText("COD");
+  await expect(summary).toContainText("Chưa thanh toán");
   await page.getByRole("link", { name: "Danh sách đơn hàng" }).click();
   await expect.poll(() => new URL(page.url()).searchParams.get("order_status")).toBe("cancel_requested");
   await expect.poll(() => new URL(page.url()).searchParams.get("payment_status")).toBe("unpaid");

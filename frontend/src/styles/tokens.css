@@ -87,8 +87,9 @@
   --skeleton-highlight: var(--color-white);
 }
 
-/* Approved editorial storefront palette; scoped so account and transaction pages keep V2. */
-.storefront-editorial {
+/* Editorial 2026 base palette for the storefront and the approved transaction surfaces. */
+.storefront-editorial,
+.transaction-editorial {
   --editorial-paper: #f7f5f0;
   --editorial-ink: #171815;
   --editorial-muted: #66675f;
@@ -115,4 +116,15 @@
   --input: #898a80;
   --ring: var(--editorial-focus);
   --button-primary-hover-bg: var(--editorial-focus);
+}
+
+.transaction-editorial {
+  --border: #73746b;
+  --input: var(--border);
+  --editorial-state-success: #40523d;
+  --editorial-state-success-surface: #e8eee5;
+  --editorial-state-pending: #7a4a09;
+  --editorial-state-pending-surface: #f4ead7;
+  --editorial-state-danger: #9d3327;
+  --editorial-state-danger-surface: #f6e7e4;
 }
