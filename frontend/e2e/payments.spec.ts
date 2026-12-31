@@ -1,7 +1,11 @@
 import { createHash, createHmac, randomInt } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 const checksumKey = "threadline-test-payos-checksum";
+const execFileAsync = promisify(execFile);
 
 async function preparePayosOrder(page: Page, suffix: string, withClock = false) {
   const email = `slice5-${suffix}-${Date.now()}@example.test`;
@@ -47,7 +51,7 @@ async function preparePayosOrder(page: Page, suffix: string, withClock = false) 
   const orderResponse = await orderResponsePromise;
   expect(orderResponse.ok()).toBe(true);
   const envelope = await orderResponse.json();
-  const order = envelope.data as { id: string; payment: { reference: string; amount: string; checkout_url: string; qr_code: string } };
+  const order = envelope.data as { id: string; payment: { id: string; reference: string; amount: string; checkout_url: string; qr_code: string } };
   await expect(page).toHaveURL(new RegExp(`/account/orders/${order.id}/payment$`));
   await expect(page.getByRole("img", { name: "Mã QR thanh toán PayOS" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Mở trang PayOS" })).toHaveAttribute("href", order.payment.checkout_url);
@@ -121,6 +125,97 @@ test("customer can cancel a pending PayOS attempt", async ({ page }) => {
   await expect(page.getByText("Thời gian còn lại", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("img", { name: "Mã QR thanh toán PayOS" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Hủy đơn hàng" })).toHaveCount(0);
+});
+
+test("expired PayOS attempts show no countdown or QR", async ({ page }) => {
+  const { payment } = await preparePayosOrder(page, "expired");
+  const helperPath = fileURLToPath(new URL("../../backend/tests/support/set-expired-payment-e2e.php", import.meta.url));
+  await execFileAsync("php", [helperPath, payment.id], { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
+
+  await page.reload();
+  await expect(page.getByText("Phiên thanh toán đã hết hạn", { exact: true })).toBeVisible();
+  await expect(page.getByText("Thời gian còn lại", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("00:00", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Mã QR thanh toán PayOS" })).toHaveCount(0);
+});
+
+test("pending payment polling pauses while hidden, resumes when visible, and stops on navigation", async ({ page }) => {
+  const { id } = await preparePayosOrder(page, "visibility", true);
+  await page.evaluate(() => {
+    let state: DocumentVisibilityState = "visible";
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => state });
+    Object.defineProperty(window, "setTestVisibility", {
+      configurable: true,
+      value: (next: DocumentVisibilityState) => {
+        state = next;
+        document.dispatchEvent(new Event("visibilitychange"));
+      },
+    });
+  });
+  type VisibilityTestWindow = Window & { setTestVisibility: (state: DocumentVisibilityState) => void };
+  const paymentGetPath = `/me/orders/${id}/payment`;
+  let paymentGetCount = 0;
+  let paymentGetFailureCount = 0;
+  let releaseHeldGet: (() => void) | undefined;
+  let firstHeldGetStarted: (() => void) | undefined;
+  let fourthHeldGetStarted: (() => void) | undefined;
+  const firstHeldGet = new Promise<void>((resolve) => { firstHeldGetStarted = resolve; });
+  const fourthHeldGet = new Promise<void>((resolve) => { fourthHeldGetStarted = resolve; });
+  await page.route(`**/api/v1${paymentGetPath}`, async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    paymentGetCount += 1;
+    if (paymentGetCount === 1 || paymentGetCount === 4) {
+      if (paymentGetCount === 1) firstHeldGetStarted?.();
+      else fourthHeldGetStarted?.();
+      await new Promise<void>((resolve) => { releaseHeldGet = resolve; });
+    }
+    try {
+      await route.continue();
+    } catch {
+      // Hiding the tab or leaving the route may abort the in-flight query.
+    }
+  });
+  page.on("requestfailed", (request) => {
+    if (request.method() === "GET" && new URL(request.url()).pathname.endsWith(paymentGetPath)) {
+      paymentGetFailureCount += 1;
+    }
+  });
+
+  await page.clock.fastForward(8000);
+  await expect(firstHeldGet).resolves.toBeUndefined();
+  const hiddenGetFailure = page.waitForEvent("requestfailed", (request) =>
+    request.method() === "GET" && new URL(request.url()).pathname.endsWith(paymentGetPath),
+  );
+  await page.evaluate(() => (window as unknown as VisibilityTestWindow).setTestVisibility("hidden"));
+  releaseHeldGet?.();
+  await expect(hiddenGetFailure).resolves.toBeDefined();
+  expect(paymentGetFailureCount).toBe(1);
+  await page.clock.fastForward(16000);
+  expect(paymentGetCount).toBe(1);
+
+  const resumedGet = page.waitForResponse((response) =>
+    response.request().method() === "GET" && new URL(response.url()).pathname.endsWith(paymentGetPath),
+  );
+  await page.evaluate(() => (window as unknown as VisibilityTestWindow).setTestVisibility("visible"));
+  await expect((await resumedGet).ok()).toBe(true);
+  expect(paymentGetCount).toBe(2);
+  await page.clock.fastForward(8000);
+  await expect.poll(() => paymentGetCount).toBe(3);
+
+  await page.clock.fastForward(8000);
+  await expect(fourthHeldGet).resolves.toBeUndefined();
+  const navigatedGetFailure = page.waitForEvent("requestfailed", (request) =>
+    request.method() === "GET" && new URL(request.url()).pathname.endsWith(paymentGetPath),
+  );
+  await page.goto("/account/orders");
+  releaseHeldGet?.();
+  await expect(navigatedGetFailure).resolves.toBeDefined();
+  expect(paymentGetFailureCount).toBe(2);
+  await page.clock.fastForward(16000);
+  expect(paymentGetCount).toBe(4);
 });
 
 test("a pending GET snapshot cannot replace a newer status check result", async ({ page }) => {
