@@ -190,10 +190,10 @@ export function CatalogPage() {
   }
 
   return (
-    <StorefrontLayout>
-      <section className="pb-12 pt-9 sm:pb-16 sm:pt-14">
+    <StorefrontLayout editorial>
+      <section className="catalog-editorial pb-12 pt-9 sm:pb-16 sm:pt-14">
         <div className="border-b border-border-subtle pb-7 sm:pb-8">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">THREADLINE · CATALOG</p>
+          <p className="catalog-editorial-eyebrow mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">THREADLINE · CATALOG</p>
           <div className="flex flex-wrap items-end justify-between gap-5">
             <div>
               <h1 className="font-display text-4xl leading-tight tracking-tight sm:text-5xl lg:text-6xl">Khám phá sản phẩm</h1>

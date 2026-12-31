@@ -62,3 +62,14 @@ test("home renders catalog and store settings from the public API", async ({ pag
   expect(consoleErrors).toEqual([]);
   expect(httpErrors).toEqual([]);
 });
+
+test("home keeps its mobile CTA and category links visible", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/");
+
+  const cta = page.getByRole("main").getByRole("link", { name: "Khám phá sản phẩm", exact: true });
+  const categoryLink = page.getByRole("navigation", { name: "Mua theo danh mục" }).getByRole("link").first();
+  await expect(cta).toBeInViewport();
+  await expect(categoryLink).toBeInViewport();
+  await expect(categoryLink).toHaveAttribute("href", /^\/products\?category_id=\d+$/);
+});

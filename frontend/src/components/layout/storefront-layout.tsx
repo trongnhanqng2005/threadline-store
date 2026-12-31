@@ -17,9 +17,11 @@ function categoryHref(category: Category) {
 export function StorefrontLayout({
   children,
   fullBleed = false,
+  editorial = false,
 }: {
   children: ReactNode;
   fullBleed?: boolean;
+  editorial?: boolean;
 }) {
   const auth = useAuth();
   const { data: settings } = useQuery({
@@ -45,7 +47,7 @@ export function StorefrontLayout({
     : "Giao hàng đồng giá";
 
   return (
-    <div className="min-h-dvh">
+    <div className={"min-h-dvh " + (editorial ? "storefront-editorial bg-background text-foreground" : "")}>
       <a
         href="#main-content"
         className="sr-only z-50 bg-primary px-4 py-3 text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
@@ -53,7 +55,7 @@ export function StorefrontLayout({
         Bỏ qua điều hướng
       </a>
 
-      <div className="bg-primary px-4 py-2 text-center text-xs font-medium text-primary-foreground sm:text-sm">
+      <div className={"px-4 py-2 text-center text-xs font-medium sm:text-sm " + (editorial ? "bg-secondary text-secondary-foreground" : "bg-primary text-primary-foreground")}>
         <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
           <span>Đổi trả trong 7 ngày</span>
           <span aria-hidden="true">·</span>
@@ -66,13 +68,17 @@ export function StorefrontLayout({
       <header className="sticky top-0 z-40 border-b border-border-subtle bg-background">
         <div className="storefront-container flex min-h-[72px] items-center justify-between gap-2 sm:gap-3">
           <a href="/" className="flex shrink-0 items-center" aria-label={storeName}>
-            <img
-              src="/images/threadline-wordmark.png"
-              alt={storeName}
-              width="160"
-              height="40"
-              className="h-auto w-[112px] object-contain object-left sm:w-[160px]"
-            />
+            {editorial ? (
+              <span className="storefront-editorial-wordmark font-display text-[19px] font-medium uppercase tracking-[0.16em] sm:text-[22px]">{storeName}</span>
+            ) : (
+              <img
+                src="/images/threadline-wordmark.png"
+                alt={storeName}
+                width="160"
+                height="40"
+                className="h-auto w-[112px] object-contain object-left sm:w-[160px]"
+              />
+            )}
           </a>
 
           <nav
@@ -96,10 +102,18 @@ export function StorefrontLayout({
             ))}
           </nav>
 
-          <details className="relative min-[801px]:hidden">
-            <summary className="inline-flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-1 border border-input px-2 text-xs font-medium sm:gap-2 sm:px-3 sm:text-sm marker:hidden [&::-webkit-details-marker]:hidden">
+          <details
+            className="relative min-[801px]:hidden"
+            onKeyDown={editorial ? (event) => {
+              if (event.key !== "Escape" || !event.currentTarget.open) return;
+              event.preventDefault();
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector("summary")?.focus();
+            } : undefined}
+          >
+            <summary className={"inline-flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center gap-1 px-2 text-xs font-medium sm:gap-2 sm:px-3 sm:text-sm marker:hidden [&::-webkit-details-marker]:hidden " + (editorial ? "storefront-editorial-menu" : "border border-input")}>
               <Menu aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.7} />
-              Danh mục
+              {editorial ? <span className="sr-only">Danh mục</span> : "Danh mục"}
             </summary>
             <nav
               aria-label="Danh mục chính"
@@ -176,7 +190,7 @@ export function StorefrontLayout({
         {children}
       </main>
 
-      <footer className="mt-section border-t border-border-subtle bg-secondary">
+      <footer className={"mt-section border-t border-border-subtle bg-secondary " + (editorial ? "storefront-editorial-footer" : "")}>
         <div className="storefront-container grid gap-10 py-12 sm:grid-cols-[1.2fr_1fr] sm:py-16 lg:grid-cols-[1.35fr_1fr_1fr]">
           <div>
             <p className="font-display text-2xl font-medium tracking-tight">
