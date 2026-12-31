@@ -16,6 +16,15 @@ const paymentLabels: Record<string, string> = {
   expired: "Phiên thanh toán đã hết hạn",
 };
 
+const orderStatusLabels: Record<string, string> = {
+  pending: "Chờ xác nhận",
+  preparing: "Đang chuẩn bị",
+  cancel_requested: "Đang chờ xác nhận hủy",
+  shipping: "Đang giao hàng",
+  delivered: "Đã giao",
+  cancelled: "Đã hủy",
+};
+
 function paymentError(error: unknown) {
   if (error instanceof ApiError && error.status === 404) return "Không tìm thấy đơn hàng hoặc bạn không có quyền xem.";
   if (error instanceof ApiError && error.status === 409) return "Trạng thái thanh toán đã thay đổi. Hãy tải lại thông tin đơn hàng.";
@@ -225,14 +234,22 @@ function PaymentPageContent({ orderId }: { orderId: string }) {
                   <h2 className="font-display text-xl">Tóm tắt đơn hàng</h2>
                   <dl className="mt-4 grid gap-3 border-y border-border-subtle py-4 text-sm">
                     <div><dt className="text-muted-foreground">Mã đơn hàng</dt><dd className="mt-1 break-all font-medium tabular-nums">{payment.order_id}</dd></div>
-                    <div><dt className="text-muted-foreground">Thanh toán</dt><dd className="mt-1">{paymentLabels[payment.payment_status] ?? "Đang cập nhật"}</dd></div>
-                    {attempt ? <div><dt className="text-muted-foreground">Mã tham chiếu</dt><dd className="mt-1 break-all font-medium tabular-nums">{attempt.reference}</dd></div> : null}
+                    <div><dt className="text-muted-foreground">Phương thức</dt><dd className="mt-1">{payment.payment_method === "payos" ? "PayOS" : "Thanh toán khi nhận hàng (COD)"}</dd></div>
+                    <div><dt className="text-muted-foreground">Trạng thái đơn hàng</dt><dd className="mt-1">{orderStatusLabels[payment.order_status] ?? "Đang cập nhật"}</dd></div>
+                    <div><dt className="text-muted-foreground">Trạng thái thanh toán</dt><dd className="mt-1">{paymentLabels[payment.payment_status] ?? "Đang cập nhật"}</dd></div>
+                    {attempt ? <>
+                      <div><dt className="text-muted-foreground">Số tiền phiên</dt><dd className="mt-1 font-medium tabular-nums">{formatVnd(Number(attempt.amount))}</dd></div>
+                      <div><dt className="text-muted-foreground">Mã tham chiếu</dt><dd className="mt-1 break-all font-medium tabular-nums">{attempt.reference}</dd></div>
+                    </> : null}
                   </dl>
                 </section>
                 {payment.reconciliation?.status === "open" ? <p role="status" className="border border-border-subtle bg-card p-4 text-sm">Khoản thanh toán đang chờ nhân viên đối soát. Trang này sẽ hiển thị trạng thái do máy chủ xác nhận; thông tin quay lại từ PayOS không tự xác nhận thanh toán.</p> : null}
                 {payment.reconciliation?.status === "closed_unpaid" && payment.payment_status !== "paid" ? <p role="status" className="border border-border-subtle bg-card p-4 text-sm">Đối soát đã hoàn tất và máy chủ chưa ghi nhận khoản thanh toán này là đã thanh toán.</p> : null}
                 {payment.reconciliation?.status === "late_paid" ? <p role="status" className="border border-border-subtle bg-card p-4 text-sm">PayOS báo đã nhận tiền sau khi mục đối soát được đóng. Đơn hàng vẫn giữ trạng thái đã hủy và sẽ không được mở lại; nhân viên sẽ theo dõi giao dịch theo quy trình. Trạng thái thanh toán hiển thị bên trên do máy chủ xác nhận.</p> : null}
-                {payment.events.length ? <section className="border border-border-subtle bg-card p-5"><h2 className="font-display text-xl">Lịch sử thanh toán</h2><ol className="mt-3 divide-y divide-border-subtle border-y border-border-subtle">{payment.events.map((event) => <li key={String(event.id)} className="grid min-w-0 gap-1 py-3 text-sm"><div className="min-w-0"><p className="font-medium">{event.event_type || event.event_status}</p>{event.provider_transaction_id ? <p className="mt-1 break-all text-muted-foreground">Mã giao dịch: {event.provider_transaction_id}</p> : null}</div><time className="text-muted-foreground" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("vi-VN")}</time></li>)}</ol></section> : null}
+                <section className="border border-border-subtle bg-card p-5">
+                  <h2 className="font-display text-xl">Lịch sử thanh toán</h2>
+                  {payment.events.length ? <ol className="mt-3 divide-y divide-border-subtle border-y border-border-subtle">{payment.events.map((event) => <li key={String(event.id)} className="grid min-w-0 gap-1 py-3 text-sm"><div className="min-w-0"><p className="font-medium">{event.event_type || event.event_status}</p>{event.provider_transaction_id ? <p className="mt-1 break-all text-muted-foreground">Mã giao dịch: {event.provider_transaction_id}</p> : null}</div><time className="text-muted-foreground" dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("vi-VN")}</time></li>)}</ol> : <p className="mt-3 border-t border-border-subtle pt-3 text-sm text-muted-foreground">Chưa có sự kiện thanh toán.</p>}
+                </section>
               </aside>
             </div>
           </article>

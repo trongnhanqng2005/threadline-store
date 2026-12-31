@@ -61,6 +61,7 @@ test("staff resolves an unresolved PayOS case with evidence and the queue remove
   const helperPath = fileURLToPath(new URL("../../backend/tests/support/prepare-manual-reconciliation-e2e.php", import.meta.url));
   await execFileAsync("php", [helperPath, fixture.paymentId, fixture.email], { cwd: fileURLToPath(new URL("../..", import.meta.url)) });
 
+  await page.goto("/account");
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
   await expect(page).toHaveURL(/\/login\?logged_out=1(?:&server_unconfirmed=1)?$/);
   await page.goto("/login");
@@ -88,7 +89,10 @@ test("staff resolves an unresolved PayOS case with evidence and the queue remove
   await expect(page.getByText(`PAYOS-E2E-${fixture.orderId}`, { exact: true })).toBeVisible();
   await expect(page.getByText("Đã kiểm tra PayOS Dashboard: không có khoản thu hoặc liên kết còn hiệu lực.", { exact: true })).toBeVisible();
   await expect(page.getByText("Nhân viên xử lý", { exact: true })).toBeVisible();
-  await expect(page.getByText("Đã hủy · PAYOS · Chưa thanh toán", { exact: true })).toBeVisible();
+  const orderSummary = page.getByRole("heading", { name: /^ORD-/ }).locator("xpath=following-sibling::p[1]");
+  await expect(orderSummary).toContainText("Đã hủy");
+  await expect(orderSummary).toContainText("PAYOS");
+  await expect(orderSummary).toContainText("Chưa thanh toán");
 
   await page.goto("/admin/payments/reconciliation");
   await expect(page.getByRole("row").filter({ hasText: `Đơn #${fixture.orderId}` })).toHaveCount(0);
