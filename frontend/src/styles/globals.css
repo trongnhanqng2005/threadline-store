@@ -198,8 +198,15 @@
 
 .storefront-editorial input,
 .storefront-editorial select,
+.storefront-editorial textarea,
 .storefront-editorial dialog {
   border-radius: 0;
+}
+
+.storefront-editorial-admin-wordmark {
+  font-family: var(--threadline-display);
+  letter-spacing: 0.14em;
+  line-height: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
