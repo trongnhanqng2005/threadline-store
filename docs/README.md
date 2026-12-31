@@ -26,7 +26,7 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 | `specs/` | [Lát cắt 2](specs/slice-2-auth-addresses.md) | Tài khoản, hồ sơ, sổ địa chỉ, test guard và nghiệm thu Slice 2; trạng thái review/test cần đối chiếu bằng chứng |
 | `specs/` | [Lát cắt 3](specs/slice-3-cart-checkout.md) | Giỏ hàng, checkout COD và đơn hàng của khách; coupon và duyệt hủy thuộc phạm vi sau |
 | `specs/` | [Lát cắt 4](specs/slice-4-admin-core.md) | Đặc tả Admin lõi; order API/UI đã có phần triển khai, catalog và kiểm chứng đầy đủ còn mở |
-| `design/` | [Design System](design/design-system.md) | Editorial Storefront 2026 cho Trang chủ, danh mục và chi tiết sản phẩm |
+| `design/` | [Design System](design/design-system.md) | Editorial 2026 cho Trang chủ, danh mục, chi tiết sản phẩm, Checkout, Payment và Admin |
 | `operations/` | [README](operations/README.md) | Tách DB dev/test Laragon, guard PHPUnit/E2E, smoke API và CI |
 
 ## Quy ước mã tài liệu

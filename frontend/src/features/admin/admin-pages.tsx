@@ -35,7 +35,7 @@ type EvidenceSource = "payos_dashboard" | "payos_support";
 const inputClass = "min-h-11 w-full border border-input-border bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
 const buttonClass = "inline-flex min-h-11 items-center justify-center border border-input-border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60";
 const primaryClass = `${buttonClass} border-primary bg-primary text-primary-foreground`;
-const statusBadgeClass = "inline-flex min-h-7 items-center border border-input-border bg-muted px-2 py-1 text-xs font-medium";
+const statusBadgeClass = "inline-flex min-h-7 items-center border px-2 py-1 text-xs font-medium";
 
 async function loadAllAdminCategories(signal?: AbortSignal, firstPage?: CategoryPage) {
   const first = firstPage ?? await requestApiWithMeta<Category[]>("/admin/categories?page=1&limit=100", { signal });
@@ -48,8 +48,22 @@ async function loadAllAdminCategories(signal?: AbortSignal, firstPage?: Category
   return [first, ...remaining].flatMap(result => result.data);
 }
 
-function StatusBadge({ children }: { children: ReactNode }) {
-  return <span data-slot="status-badge" className={statusBadgeClass}>{children}</span>;
+function StatusBadge({ children, state }: { children: ReactNode; state?: "success" | "pending" | "danger" }) {
+  const stateClass = state === "success"
+    ? "border-[var(--editorial-state-success)] bg-[var(--editorial-state-success-surface)] text-[var(--editorial-state-success)]"
+    : state === "pending"
+      ? "border-[var(--editorial-state-pending)] bg-[var(--editorial-state-pending-surface)] text-[var(--editorial-state-pending)]"
+      : state === "danger"
+        ? "border-[var(--editorial-state-danger)] bg-[var(--editorial-state-danger-surface)] text-[var(--editorial-state-danger)]"
+        : "border-input-border bg-muted";
+  return <span data-slot="status-badge" className={`${statusBadgeClass} ${stateClass}`}>{children}</span>;
+}
+
+function orderStatusState(status: string) {
+  if (["delivered", "paid"].includes(status)) return "success" as const;
+  if (["cancelled"].includes(status)) return "danger" as const;
+  if (["cancel_requested", "pending", "preparing", "shipping", "unpaid"].includes(status)) return "pending" as const;
+  return undefined;
 }
 
 const productStatusLabels: Record<Product["status"], string> = {
@@ -108,25 +122,26 @@ function AdminShell({ children, current }: { children: ReactNode; current: strin
     return <main className="mx-auto max-w-3xl px-5 py-20"><h1 className="font-display text-3xl">Không có quyền truy cập</h1><p className="mt-3">Khu vực này chỉ dành cho nhân viên và quản trị viên.</p><a className="mt-6 inline-flex min-h-11 items-center underline" href="/">Về cửa hàng</a></main>;
   }
   const links = [["products", "/admin/products", "Sản phẩm"], ["categories", "/admin/categories", "Danh mục"], ["orders", "/admin/orders", "Đơn hàng"], ["reconciliation", "/admin/payments/reconciliation", "Đối soát thanh toán"]];
-  return <div className="min-h-screen bg-muted text-foreground md:flex">
+  return <div className="transaction-editorial min-h-screen bg-background text-foreground md:flex">
     <div className="flex min-h-16 items-center justify-between border-b border-border bg-background px-5 md:hidden">
-      <a className="inline-flex min-h-11 items-center font-sans text-xl font-semibold tracking-tight" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
+      <a className="inline-flex min-h-11 items-center font-display text-xl font-semibold tracking-tight" href="/admin/orders">Threadline <span className="ml-2 font-sans text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
       <button ref={trigger} type="button" className={buttonClass} aria-expanded={open} aria-controls="admin-nav" onClick={() => setOpen(value => !value)}>
         {open ? "Đóng menu quản trị" : "Mở menu quản trị"}
       </button>
     </div>
-    <nav id="admin-nav" aria-label="Điều hướng quản trị" className={`${open ? "block" : "hidden"} border-b border-border bg-background px-5 pb-4 md:sticky md:top-0 md:block md:h-screen md:min-h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r md:px-6 md:py-8`}>
-      <a className="hidden min-h-11 items-center font-sans text-xl font-semibold tracking-tight md:inline-flex" href="/admin/orders">Threadline <span className="ml-2 text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
-      <div className="mt-2 grid gap-2 md:mt-8">
+    <nav id="admin-nav" aria-label="Điều hướng quản trị" className={`${open ? "block" : "hidden"} border-b border-border bg-background px-5 pb-4 md:sticky md:top-0 md:block md:h-screen md:min-h-screen md:w-64 md:shrink-0 md:border-b-0 md:border-r md:px-5 md:py-7`}>
+      <a className="hidden min-h-11 items-center font-display text-xl font-semibold tracking-tight md:inline-flex" href="/admin/orders">Threadline <span className="ml-2 font-sans text-xs font-semibold tracking-[0.12em]">ADMIN</span></a>
+      <p className="mt-2 hidden text-[11px] font-medium tracking-[0.16em] text-muted-foreground md:block">ADMIN · BACKOFFICE</p>
+      <div className="mt-2 grid gap-2 md:mt-9">
         {links.map(([key, href, label]) => {
           const Icon = key === "products" ? Package2 : key === "categories" ? Layers3 : ClipboardList;
-          return <a key={key} href={href} aria-current={current === key ? "page" : undefined} onClick={() => close()} className={`inline-flex min-h-11 items-center gap-3 border-l-2 px-3 text-sm underline-offset-4 hover:underline ${current === key ? "border-foreground bg-muted font-semibold" : "border-transparent"}`}><Icon aria-hidden="true" className="size-4" />{label}</a>;
+          return <a key={key} href={href} aria-current={current === key ? "page" : undefined} onClick={() => close()} className={`inline-flex min-h-11 items-center gap-3 border-l-2 px-3 text-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2 ${current === key ? "border-foreground bg-primary font-semibold text-primary-foreground" : "border-transparent"}`}><Icon aria-hidden="true" className="size-4" />{label}</a>;
         })}
         <a href="/" onClick={() => close()} className="inline-flex min-h-11 items-center gap-3 border-t border-border px-3 pt-2 text-sm underline-offset-4 hover:underline"><ExternalLink aria-hidden="true" className="size-4" />Xem cửa hàng</a>
         <button className="min-h-11 px-2 text-left underline" onClick={() => void logout()}>Đăng xuất</button>
       </div>
     </nav>
-    <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-12"><div className="mx-auto max-w-[1440px] border border-border bg-background p-4 sm:p-6 lg:p-8">{children}</div></main>
+    <main className="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-8 lg:px-12"><div className="mx-auto max-w-[1440px] bg-background p-4 sm:p-6 lg:p-8">{children}</div></main>
   </div>;
 }
 
@@ -193,7 +208,7 @@ function AdminSelect({ label, value, onChange, options, placeholder, name, requi
   </Select></LabelField>;
 }
 
-function ProductFilters({ values, onChange }: { values: URLSearchParams; onChange: (next: URLSearchParams) => void }) {
+function ProductFilters({ values, onChange, onCategoriesLoaded }: { values: URLSearchParams; onChange: (next: URLSearchParams) => void; onCategoriesLoaded?: (categories: Category[]) => void }) {
   const [draft, setDraft] = useState(() => ({ q: values.get("q") ?? "", category_id: values.get("category_id") ?? "", status: values.get("status") ?? "" }));
   const [categories, setCategories] = useState<Category[]>([]);
   const [open, setOpen] = useState(false);
@@ -201,7 +216,7 @@ function ProductFilters({ values, onChange }: { values: URLSearchParams; onChang
   useEffect(() => {
     const controller = new AbortController();
     void loadAllAdminCategories(controller.signal)
-      .then(result => { if (!controller.signal.aborted) setCategories(result); })
+      .then(result => { if (!controller.signal.aborted) { setCategories(result); onCategoriesLoaded?.(result); } })
       .catch(() => undefined);
     return () => controller.abort();
   }, []);
@@ -222,6 +237,7 @@ function ProductFilters({ values, onChange }: { values: URLSearchParams; onChang
 export function AdminProductsPage() {
   const query = useLocationQuery();
   const [products, setProducts] = useState<Product[]>([]);
+  const [categoryNames, setCategoryNames] = useState<Record<string, string>>({});
   const [meta, setMeta] = useState<Meta>({ page: 1, limit: 20, total: 0, total_pages: 0 });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -235,13 +251,13 @@ export function AdminProductsPage() {
   useEffect(() => { void load(); }, [load]);
   const changePage = (page: number) => { const next = new URLSearchParams(query); next.set("page", String(page)); setUrl("/admin/products", next); };
   return <AdminShell current="products"><header><p className="text-sm text-muted-foreground">Quản trị / Catalog</p><h1 className="mt-2 font-display text-4xl">Sản phẩm</h1><div className="mt-4 flex flex-wrap gap-2"><a className={primaryClass} href="/admin/products/new">Thêm sản phẩm</a><a className={buttonClass} href="/admin/categories">Danh mục</a></div></header>
-    <ProductFilters values={query} onChange={next => setUrl("/admin/products", next)} />
+    <ProductFilters values={query} onChange={next => setUrl("/admin/products", next)} onCategoriesLoaded={categories => setCategoryNames(Object.fromEntries(categories.map(category => [String(category.id), category.name])))} />
     {error ? <p role="alert" className="mt-5">{error} <button className="min-h-11 underline" onClick={() => void load()}>Thử lại</button></p> : null}
-    <div className="mt-5 min-h-72 overflow-hidden border border-border bg-background" aria-busy={busy}>
+    <div className="mt-5 min-h-72 overflow-hidden border border-border bg-card" aria-busy={busy}>
       {busy ? <p role="status" className="py-12 text-center">Đang tải sản phẩm…</p> : products.length ? <>
-        <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách sản phẩm</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Sản phẩm</th><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{products.map(product => <tr key={product.id}><th scope="row" className="px-4 py-3 font-medium"><a className="underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><span className="mt-1 block text-xs font-normal text-muted-foreground">{product.slug}</span></th><td className="px-4 py-3">Danh mục ID: {product.category_id}</td><td className="px-4 py-3"><StatusBadge>{productStatusLabels[product.status]}</StatusBadge></td><td className="px-4 py-3"><a className={buttonClass} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a></td></tr>)}</tbody></table>
+        <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách sản phẩm</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Sản phẩm</th><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{products.map(product => <tr key={product.id}><th scope="row" className="px-4 py-3 font-medium"><a className="underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><span className="mt-1 block text-xs font-normal text-muted-foreground">{product.slug}</span></th><td className="px-4 py-3">{categoryNames[String(product.category_id)] ?? `Danh mục #${product.category_id}`}</td><td className="px-4 py-3"><StatusBadge state={product.status === "active" ? "success" : product.status === "inactive" ? "danger" : "pending"}>{productStatusLabels[product.status]}</StatusBadge></td><td className="px-4 py-3"><a className={buttonClass} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a></td></tr>)}</tbody></table>
         <div className="divide-y divide-border md:hidden">{products.map(product => <article key={product.id} className="grid gap-2 p-4">
-          <div><a className="font-medium underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><p className="text-sm text-muted-foreground">{product.slug}</p></div><span>Danh mục ID: {product.category_id}</span><p className="flex items-center gap-2 text-sm">Trạng thái: <StatusBadge>{productStatusLabels[product.status]}</StatusBadge></p><a className={`${buttonClass} w-fit`} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a>
+          <div><a className="font-medium underline" href={`/admin/products/${encodeURIComponent(product.id)}`}>{product.name}</a><p className="text-sm text-muted-foreground">{product.slug}</p></div><span>Danh mục: {categoryNames[String(product.category_id)] ?? `#${product.category_id}`}</span><p className="flex items-center gap-2 text-sm">Trạng thái: <StatusBadge state={product.status === "active" ? "success" : product.status === "inactive" ? "danger" : "pending"}>{productStatusLabels[product.status]}</StatusBadge></p><a className={`${buttonClass} w-fit`} href={`/admin/products/${encodeURIComponent(product.id)}`}>Chỉnh sửa</a>
         </article>)}</div>
       </> : <div className="py-12 text-center"><p>{query.get("q") || query.get("category_id") || query.get("status") ? "Không có sản phẩm phù hợp." : "Chưa có sản phẩm."}</p>{(query.get("q") || query.get("category_id") || query.get("status")) && <button className="mt-3 min-h-11 underline" onClick={() => setUrl("/admin/products", new URLSearchParams())}>Xóa bộ lọc</button>}</div>}
     </div>
@@ -376,7 +392,7 @@ function ProductEditor({ id }: { id?: string }) {
     <h1 className="mt-3 font-display text-4xl">{editing ? "Chỉnh sửa sản phẩm" : "Thêm sản phẩm"}</h1>
     {message && <p role="status" className="mt-4">{message}</p>}
     {!editing && productId && <p className="mt-2 text-sm">Mã sản phẩm: {productId}</p>}
-    <form onSubmit={save} className="mt-6 grid max-w-3xl gap-4">
+    <form onSubmit={save} className="mt-6 grid max-w-3xl gap-4 border border-border bg-card p-4 sm:p-6">
       <h2 className="font-display text-2xl">Thông tin sản phẩm</h2>
       <LabelField label="Tên" error={errors.name}><input name="name" className={inputClass} required value={values.name} onChange={event => update("name", event.target.value)} /></LabelField>
       <LabelField label="Slug" error={errors.slug}><input name="slug" className={inputClass} required value={values.slug} onChange={event => update("slug", event.target.value)} /></LabelField>
@@ -388,12 +404,12 @@ function ProductEditor({ id }: { id?: string }) {
     {productId && <>
       <section className="mt-10 max-w-5xl border-t border-border pt-6">
         <h2 className="font-display text-2xl">Biến thể</h2>
-        <div className="mt-3 divide-y divide-border">{variants.map(variant => <div key={variant.id} className="grid gap-2 py-4 md:grid-cols-[1fr_1fr_1fr_1fr_auto_auto] md:items-end">
+        <div className="mt-4 grid gap-3">{variants.map(variant => <div key={variant.id} className="grid gap-3 border border-border bg-card p-4 md:grid-cols-[1fr_1fr_1fr_1fr_auto_auto] md:items-end">
           <span>{colorName(variant.color_id)} / {sizes.find(size => String(size.id) === String(variant.size_id))?.name ?? `Size ${variant.size_id}`}</span>
           <LabelField label="SKU"><input name={`variants.${variant.id}.sku`} className={inputClass} defaultValue={variant.sku} onBlur={event => { if (event.target.value !== variant.sku) void patchVariant(variant, { sku: event.target.value }); }} /></LabelField>
           <LabelField label="Giá (decimal)"><input name={`variants.${variant.id}.price`} inputMode="decimal" className={inputClass} defaultValue={variant.price} onBlur={event => { if (event.target.value !== variant.price) void patchVariant(variant, { price: event.target.value }); }} /></LabelField>
           <LabelField label="Tồn kho"><input name={`variants.${variant.id}.stock_quantity`} type="number" min="0" className={inputClass} defaultValue={variant.stock_quantity} onBlur={event => { if (Number(event.target.value) !== variant.stock_quantity) void patchVariant(variant, { stock_quantity: Number(event.target.value) }); }} /></LabelField>
-          <span>{variant.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</span>
+          <StatusBadge state={variant.is_active ? "success" : "danger"}>{variant.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge>
           {variant.is_active
             ? <button disabled={busy} className={buttonClass} onClick={() => void deactivateVariant(variant)}>Vô hiệu hóa</button>
             : <button disabled={busy} className={buttonClass} onClick={() => void patchVariant(variant, { is_active: true })}>Kích hoạt</button>}
@@ -411,7 +427,7 @@ function ProductEditor({ id }: { id?: string }) {
       </section>
       <section className="mt-10 max-w-5xl border-t border-border pt-6">
         <h2 className="font-display text-2xl">Hình ảnh</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{images.map(image => <article key={image.id} className="border-b border-border pb-4">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{images.map(image => <article key={image.id} className="border border-border bg-card p-3">
           <img src={image.image_url} alt={`Ảnh sản phẩm ${colorName(image.color_id)}`} className="aspect-[4/3] w-full object-contain bg-muted" />
           <p className="mt-2">{colorName(image.color_id)} · Thứ tự {image.sort_order} · {image.is_primary ? "Ảnh chính" : "Ảnh phụ"}</p>
           <div className="mt-2 flex flex-wrap gap-2"><button disabled={busy || image.is_primary} className={buttonClass} onClick={() => void patchImage(image, { is_primary: true })}>Đặt làm ảnh chính</button>
@@ -561,8 +577,8 @@ export function AdminCategoriesPage() {
         <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4"><DialogClose asChild><button type="button" className={buttonClass}>Hủy</button></DialogClose><button disabled={busy} className={primaryClass}>{busy ? "Đang lưu…" : "Lưu danh mục"}</button></div>
       </form>
     </DialogContent>
-     <div className="mt-5 overflow-hidden border border-border bg-background" aria-busy={busy}>{busy ? <p role="status" className="min-h-64 py-12 text-center">Đang tải danh mục…</p> : visibleRows.length ? <>
-       <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách danh mục</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Danh mục cha</th><th scope="col" className="px-4 py-3 font-medium">Thứ tự</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{visibleRows.map(row => <tr key={row.id}><th scope="row" className="px-4 py-3 font-medium">{row.parent_id ? <span className="pl-4">↳ </span> : null}{row.name}<span className="mt-1 block text-xs font-normal text-muted-foreground">{row.slug}</span></th><td className="px-4 py-3">{all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</td><td className="px-4 py-3">{row.sort_order}</td><td className="px-4 py-3"><StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></td><td className="px-4 py-3"><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></td></tr>)}</tbody></table>
+     <div className="mt-5 overflow-hidden border border-border bg-card" aria-busy={busy}>{busy ? <p role="status" className="min-h-64 py-12 text-center">Đang tải danh mục…</p> : visibleRows.length ? <>
+       <table className="hidden w-full text-left text-sm md:table"><caption className="sr-only">Danh sách danh mục</caption><thead className="border-b border-border bg-muted text-muted-foreground"><tr><th scope="col" className="px-4 py-3 font-medium">Danh mục</th><th scope="col" className="px-4 py-3 font-medium">Danh mục cha</th><th scope="col" className="px-4 py-3 font-medium">Thứ tự</th><th scope="col" className="px-4 py-3 font-medium">Trạng thái</th><th scope="col" className="px-4 py-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{visibleRows.map(row => <tr key={row.id}><th scope="row" className="px-4 py-3 font-medium">{row.parent_id ? <span className="pl-4">↳ </span> : null}{row.name}<span className="mt-1 block text-xs font-normal text-muted-foreground">{row.slug}</span></th><td className="px-4 py-3">{all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</td><td className="px-4 py-3">{row.sort_order}</td><td className="px-4 py-3"><StatusBadge state={row.is_active ? "success" : "danger"}>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></td><td className="px-4 py-3"><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></td></tr>)}</tbody></table>
        <div className="divide-y divide-border md:hidden">{visibleRows.map(row => <article key={row.id} className="grid gap-2 p-4"><div><h2 className="font-medium">{row.parent_id ? "↳ " : ""}{row.name}</h2><p className="text-sm text-muted-foreground">{row.slug}</p></div><p className="text-sm">Danh mục cha: {all.find(item => String(item.id) === String(row.parent_id))?.name ?? "Không có"}</p><p className="flex items-center gap-2 text-sm">Thứ tự {row.sort_order} · <StatusBadge>{row.is_active ? "Đang hoạt động" : "Đã vô hiệu hóa"}</StatusBadge></p><div className="flex flex-wrap gap-2"><button className={buttonClass} onClick={event => editCategory(row, event.currentTarget)}>Sửa</button>{row.is_active && <button disabled={busy} className={buttonClass} onClick={() => void deactivate(row)}>Vô hiệu hóa</button>}</div></article>)}</div>
     </> : <p className="min-h-64 py-12 text-center">{search.trim() ? "Không có danh mục phù hợp trên trang hiện tại." : query.size ? "Không có danh mục phù hợp." : "Chưa có danh mục."}</p>}</div>
     <Pagination meta={meta} change={page => { const next = new URLSearchParams(query); next.set("page", String(page)); setUrl("/admin/categories", next); }} />
@@ -634,7 +650,7 @@ export function AdminOrdersPage() {
       </div>
     </section>
     {error && <p role="alert" className="mt-4">{error} <button className="min-h-11 underline" onClick={() => void load()}>Thử lại</button></p>}
-    <div className="mt-4 min-h-72" aria-busy={busy}>
+    <div className="mt-4 min-h-72 border-y border-border bg-card px-3 sm:px-4" aria-busy={busy}>
       {busy ? <p role="status" className="py-12">Đang tải đơn hàng…</p> : orders.length ? <>
         <div className="hidden lg:block">
           <table className="w-full border-y border-border text-left text-sm">
@@ -651,8 +667,8 @@ export function AdminOrdersPage() {
               return <tr key={order.id}>
                 <th scope="row" className="py-4 pr-3 font-medium"><a className="underline" href={detailHref}>{order.order_code}</a><time className="mt-1 block text-sm font-normal text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString("vi-VN")}</time></th>
                 <td className="px-3 py-4 tabular-nums">{formatVnd(Number(order.total_amount))}</td>
-                <td className="px-3 py-4"><StatusBadge>{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</StatusBadge></td>
-                <td className="px-3 py-4"><StatusBadge>{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</StatusBadge></td>
+                <td className="px-3 py-4"><StatusBadge state={orderStatusState(order.order_status)}>{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</StatusBadge></td>
+                <td className="px-3 py-4"><StatusBadge state={orderStatusState(order.payment_status)}>{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</StatusBadge></td>
                 <td className="py-4 pl-3"><a className={buttonClass} href={detailHref}>Xem chi tiết</a></td>
               </tr>;
             })}</tbody>
@@ -662,8 +678,8 @@ export function AdminOrdersPage() {
           const detailHref = `/admin/orders/${encodeURIComponent(order.id)}${window.location.search}`;
           return <article key={order.id} className="grid gap-2 py-5">
             <div><a className="font-medium underline" href={detailHref}>{order.order_code}</a><time className="mt-1 block text-sm text-muted-foreground" dateTime={order.created_at}>{new Date(order.created_at).toLocaleString("vi-VN")}</time></div>
-            <p className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Đơn hàng:</span> <StatusBadge>{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</StatusBadge></p>
-            <p className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Thanh toán:</span> <StatusBadge>{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</StatusBadge></p>
+            <p className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Đơn hàng:</span> <StatusBadge state={orderStatusState(order.order_status)}>{orderStatusLabels[order.order_status] ?? "Đang cập nhật"}</StatusBadge></p>
+            <p className="flex flex-wrap items-center gap-2 text-sm"><span className="text-muted-foreground">Thanh toán:</span> <StatusBadge state={orderStatusState(order.payment_status)}>{paymentStatusLabels[order.payment_status] ?? "Đang cập nhật"}</StatusBadge></p>
             <p className="text-sm"><span className="text-muted-foreground">Tổng cộng:</span> <span className="font-medium tabular-nums">{formatVnd(Number(order.total_amount))}</span></p>
             <a className={`${buttonClass} w-fit`} href={detailHref}>Xem chi tiết</a>
           </article>;
@@ -696,10 +712,10 @@ export function AdminReconciliationPage() {
   return <AdminShell current="reconciliation"><a className="inline-flex min-h-11 items-center underline" href={`/admin/orders${returnQuery}`}>← Đơn hàng</a>
     <header className="mt-3"><p className="text-sm text-muted-foreground">Quản trị / Thanh toán</p><h1 className="mt-2 font-display text-4xl">Đối soát thanh toán</h1><p className="mt-3 max-w-3xl text-sm">Hàng đợi gồm các khoản cần nhân viên kiểm tra. Gửi bằng chứng giúp hệ thống đối soát; thao tác này không tự xác nhận đã thanh toán.</p></header>
     {error ? <p role="alert" className="mt-5 border-y border-border py-4">{error} <button type="button" className="ml-2 min-h-11 underline" onClick={() => void load()}>Thử lại</button></p> : null}
-    <div className="mt-5 min-h-56" aria-busy={busy}>
+    <div className="mt-5 min-h-56 border-y border-border bg-card px-3 sm:px-4" aria-busy={busy}>
       {busy ? <p role="status" className="py-12">Đang tải hàng đợi đối soát…</p> : queue?.items.length ? <>
-        <div className="hidden lg:block"><table className="w-full border-y border-border text-left text-sm"><caption className="sr-only">Các khoản thanh toán cần đối soát</caption><thead className="border-b border-border text-muted-foreground"><tr><th scope="col" className="py-3 pr-3 font-medium">Đơn hàng</th><th scope="col" className="px-3 py-3 font-medium">Mã tham chiếu thanh toán</th><th scope="col" className="px-3 py-3 font-medium">Trạng thái đối soát</th><th scope="col" className="px-3 py-3 font-medium">Đưa vào hàng đợi</th><th scope="col" className="py-3 pl-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{queue.items.map(item => <tr key={`${item.order_id}:${item.payment_reference}`}><th scope="row" className="py-4 pr-3 font-medium"><a className="underline" href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Đơn #{item.order_id}</a></th><td className="break-all px-3 py-4 tabular-nums">{item.payment_reference}</td><td className="px-3 py-4"><StatusBadge>{item.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : "Chờ đối soát"}</StatusBadge></td><td className="px-3 py-4"><time dateTime={item.queued_at}>{new Date(item.queued_at).toLocaleString("vi-VN")}</time></td><td className="py-4 pl-3"><a className={buttonClass} href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Mở hồ sơ</a></td></tr>)}</tbody></table></div>
-        <div className="divide-y divide-border lg:hidden">{queue.items.map(item => <article key={`${item.order_id}:${item.payment_reference}`} className="grid gap-2 py-5"><a className="font-medium underline" href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Đơn #{item.order_id}</a><p className="break-all text-sm"><span className="text-muted-foreground">Mã tham chiếu:</span> {item.payment_reference}</p><p className="text-sm"><StatusBadge>{item.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : "Chờ đối soát"}</StatusBadge></p><p className="text-sm text-muted-foreground"><time dateTime={item.queued_at}>{new Date(item.queued_at).toLocaleString("vi-VN")}</time></p><a className={`${buttonClass} w-fit`} href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Mở hồ sơ</a></article>)}</div>
+        <div className="hidden lg:block"><table className="w-full border-y border-border text-left text-sm"><caption className="sr-only">Các khoản thanh toán cần đối soát</caption><thead className="border-b border-border text-muted-foreground"><tr><th scope="col" className="py-3 pr-3 font-medium">Đơn hàng</th><th scope="col" className="px-3 py-3 font-medium">Mã tham chiếu thanh toán</th><th scope="col" className="px-3 py-3 font-medium">Trạng thái đối soát</th><th scope="col" className="px-3 py-3 font-medium">Đưa vào hàng đợi</th><th scope="col" className="py-3 pl-3 font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-border">{queue.items.map(item => <tr key={`${item.order_id}:${item.payment_reference}`}><th scope="row" className="py-4 pr-3 font-medium"><a className="underline" href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Đơn #{item.order_id}</a></th><td className="break-all px-3 py-4 tabular-nums">{item.payment_reference}</td><td className="px-3 py-4"><StatusBadge state={item.status === "late_paid" ? "danger" : "pending"}>{item.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : "Chờ đối soát"}</StatusBadge></td><td className="px-3 py-4"><time dateTime={item.queued_at}>{new Date(item.queued_at).toLocaleString("vi-VN")}</time></td><td className="py-4 pl-3"><a className={buttonClass} href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Mở hồ sơ</a></td></tr>)}</tbody></table></div>
+        <div className="divide-y divide-border lg:hidden">{queue.items.map(item => <article key={`${item.order_id}:${item.payment_reference}`} className="grid gap-2 py-5"><a className="font-medium underline" href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Đơn #{item.order_id}</a><p className="break-all text-sm"><span className="text-muted-foreground">Mã tham chiếu:</span> {item.payment_reference}</p><p className="text-sm"><StatusBadge state={item.status === "late_paid" ? "danger" : "pending"}>{item.status === "late_paid" ? "Có khoản nhận muộn — cần theo dõi" : "Chờ đối soát"}</StatusBadge></p><p className="text-sm text-muted-foreground"><time dateTime={item.queued_at}>{new Date(item.queued_at).toLocaleString("vi-VN")}</time></p><a className={`${buttonClass} w-fit`} href={`/admin/orders/${encodeURIComponent(item.order_id)}${returnQuery}`}>Mở hồ sơ</a></article>)}</div>
       </> : queue ? <p className="py-12">Không có khoản thanh toán nào đang chờ nhân viên đối soát.</p> : null}
     </div>
     {queue ? <Pagination meta={meta} change={nextPage => { const next = new URLSearchParams(query); next.set("page", String(nextPage)); setUrl("/admin/payments/reconciliation", next); }} /> : null}
@@ -829,7 +845,7 @@ export function AdminOrderDetailPage({ orderId }: { orderId: string }) {
   const currentPaymentStatus = paymentStatusLabels[order.payment_status] ?? "Đang cập nhật";
   return <AdminShell current="orders"><a className="inline-flex min-h-11 items-center underline" href={`/admin/orders${window.location.search}`}>← Danh sách đơn hàng</a>
     <h1 ref={heading} tabIndex={-1} className="mt-4 min-w-0 break-all font-display text-4xl">{order.order_code}</h1>
-    <p className="mt-2">{currentOrderStatus} · {order.payment_method.toUpperCase()} · {currentPaymentStatus}</p>
+    <p className="mt-3 flex flex-wrap items-center gap-2"><StatusBadge state={orderStatusState(order.order_status)}>{currentOrderStatus}</StatusBadge><span aria-hidden="true">·</span><span>{order.payment_method.toUpperCase()}</span><span aria-hidden="true">·</span><StatusBadge state={orderStatusState(order.payment_status)}>{currentPaymentStatus}</StatusBadge></p>
     {error && <p role="alert" className="mt-4">{error}</p>}
     {success && <p role="status" className="mt-4">{success}</p>}
     <section className="mt-8 border-y border-border py-5"><h2 className="font-display text-2xl">Người nhận</h2><p className="mt-2">{order.recipient_name} · {order.recipient_phone}</p><p>{order.shipping_address}</p></section>

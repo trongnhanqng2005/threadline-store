@@ -114,12 +114,13 @@ export function CheckoutPage() {
 
   const isBusy = previewLoading || pending;
   return (
-    <StorefrontLayout>
-      <div className="py-9 sm:py-12">
+    <StorefrontLayout editorial>
+      <div className="transaction-editorial bg-background text-foreground py-9 sm:py-12">
         <header className="mb-8">
-          <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">THANH TOÁN</p>
+          <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted-foreground">THANH TOÁN · BƯỚC CUỐI</p>
           <h1 className="mt-2 font-display text-3xl leading-tight sm:text-4xl">Xác nhận đơn hàng</h1>
-          <a href="/cart" className="mt-3 inline-flex min-h-11 items-center text-sm underline underline-offset-4">Quay lại giỏ hàng</a>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Kiểm tra địa chỉ, phương thức thanh toán và tổng tiền trước khi đặt hàng.</p>
+          <a href="/cart" className="mt-3 inline-flex min-h-11 items-center text-sm underline underline-offset-4">← Quay lại giỏ hàng</a>
         </header>
 
         {addressesQuery.isPending || cartQuery.isPending ? <p role="status" className="py-8 text-sm text-muted-foreground">Đang tải thông tin thanh toán…</p> : null}
@@ -137,16 +138,16 @@ export function CheckoutPage() {
           </section>
         ) : null}
         {!addressesQuery.isPending && addresses.length > 0 ? (
-          <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] xl:gap-16">
+          <div className="grid items-start gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] xl:gap-16">
             <section className="min-w-0">
-              <fieldset>
-                <legend className="text-lg font-semibold">Địa chỉ nhận hàng</legend>
-                <div className="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
+              <fieldset disabled={pending}>
+                <legend className="font-display text-xl">Địa chỉ nhận hàng</legend>
+                <div className="mt-4 grid gap-3">
                   {addresses.map((address) => {
                     const id = String(address.id);
                     return (
-                      <label key={id} className="flex min-h-16 cursor-pointer items-start gap-3 py-4">
-                        <input type="radio" name="checkout-address" value={id} checked={addressId === id} onChange={() => setAddressId(id)} className="mt-1 size-5 accent-[var(--color-ink-900)]" />
+                      <label key={id} className={`flex min-h-16 cursor-pointer items-start gap-3 border p-4 transition-colors duration-150 ${addressId === id ? "border-foreground bg-card" : "border-border-subtle bg-transparent hover:border-foreground"}`}>
+                        <input type="radio" name="checkout-address" value={id} checked={addressId === id} onChange={() => setAddressId(id)} className="mt-1 size-5 [accent-color:var(--editorial-ink)]" />
                         <span className="min-w-0 text-sm">
                           <span className="flex flex-wrap items-center gap-2 font-medium">{address.recipient_name} · {address.recipient_phone}{address.is_default ? <span className="font-normal text-muted-foreground">(Mặc định)</span> : null}</span>
                           <span className="mt-1 block break-words text-muted-foreground">{[address.street_address, address.ward, address.district, address.province].filter(Boolean).join(", ")}</span>
@@ -158,34 +159,53 @@ export function CheckoutPage() {
               </fieldset>
               <a href="/account/addresses" className="mt-3 inline-flex min-h-11 items-center text-sm underline underline-offset-4">Quản lý địa chỉ</a>
 
-              <fieldset className="mt-8 border-y border-border-subtle py-5">
-                <legend className="text-lg font-semibold">Phương thức thanh toán</legend>
-                <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                  <input type="radio" name="payment-method" value="cod" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} className="size-5 accent-[var(--color-ink-900)]" />
-                  <span>Thanh toán khi nhận hàng (COD)</span>
+              <fieldset disabled={pending} className="mt-8">
+                <legend className="font-display text-xl">Phương thức thanh toán</legend>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className={`flex min-h-16 cursor-pointer items-center gap-3 border p-4 text-sm transition-colors duration-150 ${paymentMethod === "cod" ? "border-foreground bg-card" : "border-border-subtle hover:border-foreground"}`}>
+                  <input type="radio" name="payment-method" value="cod" aria-label="Thanh toán khi nhận hàng (COD)" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} className="size-5 [accent-color:var(--editorial-ink)]" />
+                  <span><span className="block font-medium">Thanh toán khi nhận hàng</span><span className="mt-1 block text-xs text-muted-foreground">COD · trả khi nhận</span></span>
                 </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                  <input type="radio" name="payment-method" value="payos" checked={paymentMethod === "payos"} onChange={() => setPaymentMethod("payos")} className="size-5 accent-[var(--color-ink-900)]" />
-                  <span>Thanh toán trực tuyến qua PayOS</span>
+                <label className={`flex min-h-16 cursor-pointer items-center gap-3 border p-4 text-sm transition-colors duration-150 ${paymentMethod === "payos" ? "border-foreground bg-card" : "border-border-subtle hover:border-foreground"}`}>
+                  <input type="radio" name="payment-method" value="payos" aria-label="Thanh toán trực tuyến qua PayOS" checked={paymentMethod === "payos"} onChange={() => setPaymentMethod("payos")} className="size-5 [accent-color:var(--editorial-ink)]" />
+                  <span><span className="block font-medium">Thanh toán trực tuyến</span><span className="mt-1 block text-xs text-muted-foreground">Qua PayOS</span></span>
                 </label>
+                </div>
               </fieldset>
 
               <div className="mt-7">
                 <label htmlFor="customer-note" className="text-sm font-medium">Ghi chú cho cửa hàng <span className="font-normal text-muted-foreground">(không bắt buộc)</span></label>
-                <textarea id="customer-note" rows={3} maxLength={500} value={customerNote} onChange={(event) => setCustomerNote(event.target.value)} className="mt-2 w-full border border-input bg-background px-3 py-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
+                <textarea id="customer-note" disabled={pending} rows={3} maxLength={500} value={customerNote} onChange={(event) => setCustomerNote(event.target.value)} className="mt-2 w-full border border-input bg-background px-3 py-3 text-base focus-visible:ring-2 focus-visible:ring-ring" />
               </div>
             </section>
 
-            <aside className="border-y border-border-subtle py-5 lg:sticky lg:top-24">
-              <h2 className="text-lg font-semibold">Tóm tắt đơn hàng</h2>
+            <aside className="border border-border-subtle bg-card p-5 sm:p-6 lg:sticky lg:top-24">
+              <h2 className="font-display text-2xl">Đơn hàng của bạn</h2>
               {previewLoading ? <p role="status" className="mt-5 text-sm text-muted-foreground">Đang cập nhật tổng tiền…</p> : null}
               {previewError ? <p role="alert" className="mt-5 text-sm text-destructive">{previewError}</p> : null}
               {preview ? (
-                <dl className="mt-5 space-y-3 text-sm">
-                  <div className="flex justify-between gap-4"><dt>Tạm tính</dt><dd className="tabular-nums">{formatVnd(Number(preview.subtotal_amount))}</dd></div>
-                  <div className="flex justify-between gap-4"><dt>Phí vận chuyển</dt><dd className="tabular-nums">{formatVnd(Number(preview.shipping_fee))}</dd></div>
-                  <div className="flex justify-between gap-4 border-t border-border-subtle pt-4 text-base font-semibold"><dt>Tổng cộng</dt><dd className="tabular-nums">{formatVnd(Number(preview.total_amount))}</dd></div>
-                </dl>
+                <>
+                  <ul className="mt-5 divide-y divide-border-subtle border-y border-border-subtle">
+                    {preview.items.map((item) => {
+                      const cartItem = cartQuery.data?.items.find((candidate) => String(candidate.variant_id) === String(item.variant_id));
+                      return (
+                        <li key={String(item.variant_id)} className="flex gap-3 py-3 text-sm">
+                          {cartItem?.product.image_url ? <img src={cartItem.product.image_url} alt="" width={56} height={72} className="size-14 shrink-0 object-cover" /> : <span aria-hidden="true" className="grid size-14 shrink-0 place-items-center border border-border-subtle text-xs text-muted-foreground">Ảnh</span>}
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium">{cartItem?.product.name ?? "Sản phẩm"}</p>
+                            <p className="mt-1 text-xs text-muted-foreground">{cartItem ? `${cartItem.variant.color_name} · ${cartItem.variant.size_name} · SL ${item.quantity}` : `SL ${item.quantity}`}</p>
+                          </div>
+                          <p className="shrink-0 tabular-nums">{formatVnd(Number(item.line_total))}</p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <dl className="mt-4 space-y-3 text-sm">
+                    <div className="flex justify-between gap-4"><dt>Tạm tính</dt><dd className="tabular-nums">{formatVnd(Number(preview.subtotal_amount))}</dd></div>
+                    <div className="flex justify-between gap-4"><dt>Phí vận chuyển</dt><dd className="tabular-nums">{formatVnd(Number(preview.shipping_fee))}</dd></div>
+                    <div className="flex justify-between gap-4 border-t border-border-subtle pt-4 text-base font-semibold"><dt>Tổng cộng</dt><dd className="tabular-nums">{formatVnd(Number(preview.total_amount))}</dd></div>
+                  </dl>
+                </>
               ) : null}
               {notice ? <p ref={quoteNoticeRef} role="status" tabIndex={-1} className="mt-4 border border-input px-3 py-3 text-sm focus-visible:outline-2 focus-visible:outline-ring">{notice}</p> : null}
               {submitError ? <p role="alert" className="mt-4 text-sm text-destructive">{submitError}</p> : null}
