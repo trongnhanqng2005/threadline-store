@@ -86,3 +86,33 @@
   --skeleton-base: var(--color-stone-50);
   --skeleton-highlight: var(--color-white);
 }
+
+/* Approved editorial storefront palette; scoped so account and transaction pages keep V2. */
+.storefront-editorial {
+  --editorial-paper: #f7f5f0;
+  --editorial-ink: #171815;
+  --editorial-muted: #66675f;
+  --editorial-line: #dcdad3;
+  --editorial-announcement: #e8e6df;
+  --editorial-focus: #555d4a;
+
+  --background: var(--editorial-paper);
+  --foreground: var(--editorial-ink);
+  --card: #fffefa;
+  --card-foreground: var(--editorial-ink);
+  --popover: #fffefa;
+  --popover-foreground: var(--editorial-ink);
+  --primary: var(--editorial-ink);
+  --primary-foreground: var(--editorial-paper);
+  --secondary: var(--editorial-announcement);
+  --secondary-foreground: var(--editorial-ink);
+  --muted: var(--editorial-announcement);
+  --muted-foreground: var(--editorial-muted);
+  --accent: var(--editorial-announcement);
+  --accent-foreground: var(--editorial-ink);
+  --border: #898a80;
+  --border-subtle: var(--editorial-line);
+  --input: #898a80;
+  --ring: var(--editorial-focus);
+  --button-primary-hover-bg: var(--editorial-focus);
+}

@@ -41,7 +41,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
 
   if (productQuery.isPending) {
     return (
-      <StorefrontLayout>
+      <StorefrontLayout editorial>
         <div role="status" className="grid gap-8 pb-16 pt-10 lg:grid-cols-[1.15fr_0.85fr]">
           <div className="aspect-[3/4] animate-pulse bg-secondary" />
           <div className="space-y-5 py-4">
@@ -58,7 +58,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   if (productQuery.isError || !product) {
     const notFound = productQuery.error instanceof ApiError && (productQuery.error.status === 404 || productQuery.error.code === "NOT_FOUND");
     return (
-      <StorefrontLayout>
+      <StorefrontLayout editorial>
         <div className="py-12 sm:py-20">
           <a href="/products" className="mb-8 inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-4">
             <ArrowLeft aria-hidden="true" className="size-4" /> Quay lại danh sách
@@ -136,7 +136,7 @@ export function ProductDetailPage({ slug }: { slug: string }) {
   }
 
   return (
-    <StorefrontLayout>
+    <StorefrontLayout editorial>
       <div className="pb-14 pt-7 sm:pb-20 sm:pt-10">
         <nav aria-label="Đường dẫn trang" className="mb-6 flex flex-wrap items-center gap-2 text-sm text-muted-foreground sm:mb-8">
           <a href="/" className="hover:text-foreground">Trang chủ</a>

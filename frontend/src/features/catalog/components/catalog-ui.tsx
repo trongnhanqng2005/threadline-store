@@ -10,7 +10,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
         aria-label={"Xem " + product.name}
         className="group block focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-4"
       >
-        <div className="aspect-[3/4] overflow-hidden bg-secondary">
+        <div className="storefront-product-image aspect-[3/4] overflow-hidden bg-secondary">
           {product.primary_image_url ? (
             <img
               src={product.primary_image_url}
@@ -28,10 +28,10 @@ export function ProductCard({ product }: { product: ProductSummary }) {
           )}
         </div>
         <div className="pt-3 sm:pt-4">
-          <h3 className="text-base font-medium leading-snug group-hover:underline group-hover:underline-offset-4">
+          <h3 className="storefront-product-name text-base font-medium leading-snug group-hover:underline group-hover:underline-offset-4">
             {product.name}
           </h3>
-          <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 font-sans text-sm tabular-nums">
+          <p className="storefront-product-price mt-1.5 flex flex-wrap items-baseline gap-x-2 font-sans text-sm tabular-nums">
             <span className="text-muted-foreground">Giá từ</span>
             <span className="font-medium">
               {formatVnd(Number(product.price_min))}
