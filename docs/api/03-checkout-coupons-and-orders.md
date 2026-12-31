@@ -45,6 +45,8 @@ These routes are customer-owned except for staff history. All responses use the 
 
 Only a verified matching webhook or provider lookup reporting full `PAID` may set PayOS `payment_status=paid`. Settlement does not advance `order_status`; fulfillment remains a separate flow. Customer history contains only their own attempts/events. See the corresponding admin read-only history route in [Admin Backoffice](05-admin-backoffice.md).
 
+Provider lookup responses are HMAC-verified over the signed `data` fields sorted by key. Nested transaction arrays preserve their element order and retain JSON `null` values when encoded; top-level null values are canonicalized as empty strings. Invalid signatures are rejected before lookup data can affect payment state.
+
 When `reconciliation.status=open`, the customer payment page says the payment is awaiting staff review. Customer responses include only safe reconciliation status, `queued_at`, and `resolved_at`; staff evidence source, reference, note, resolver, and provider lookup details remain staff-only. A later verified provider receipt after staff closed a case may set the safe status to `late_paid`; the order remains cancelled and the UI tells the customer staff will follow up. Return URL parameters do not change this status.
 
 PayOS checkout totals must be whole VND before order creation, stock reservation, or cart clearing. Link creation first persists an exclusive claim; if the provider response or lookup is uncertain, the attempt stays available for reconciliation and is not submitted again. Provider responses without `expiredAt` keep the attempt's requested expiry.
