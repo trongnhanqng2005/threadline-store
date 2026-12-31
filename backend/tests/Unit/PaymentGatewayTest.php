@@ -45,20 +45,48 @@ final class PaymentGatewayTest extends TestCase
         self::assertFalse(PayosClient::isFullyPaid('paid', 125000, null, null));
     }
 
-    public function testPayosPaymentResponseSignatureVerifiesSortedDataIncludingTransactions(): void
+    public function testPayosPaidLookupSignatureUsesPayosNestedTransactionJsonEncoding(): void
     {
         $data = [
-            'orderCode' => 123,
+            'id' => 'LINK-SYNTHETIC-1',
+            'orderCode' => 987654321,
+            'amount' => 33000,
+            'amountPaid' => 33000,
+            'amountRemaining' => 0,
             'status' => 'PAID',
-            'transactions' => [
-                ['reference' => 'TXN-1', 'amount' => 3000, 'description' => 'https://payos.vn/đã-nhận'],
-            ],
+            'createdAt' => '2026-01-01T00:00:00.000Z',
+            'transactions' => [[
+                'accountNumber' => 'SYNTHETIC-ACCOUNT',
+                'amount' => 33000,
+                'counterAccountBankId' => 'SYNTHETIC-BANK',
+                'counterAccountBankName' => null,
+                'counterAccountName' => 'SYNTHETIC PAYER',
+                'counterAccountNumber' => 'SYNTHETIC-TRANSFER',
+                'description' => 'Thanh toán đã nhận https://bank.example/receipt',
+                'reference' => 'TXN-SYNTHETIC-1',
+                'transactionDateTime' => '2026-01-01 00:00:00',
+                'virtualAccountName' => null,
+                'virtualAccountNumber' => null,
+            ]],
+            'canceledAt' => null,
+            'cancellationReason' => null,
         ];
-        $serialized = 'orderCode=123&status=PAID&transactions=[{"amount":3000,"description":"https://payos.vn/đã-nhận","reference":"TXN-1"}]';
+        $serialized = 'amount=33000&amountPaid=33000&amountRemaining=0&canceledAt=&cancellationReason='
+            . '&createdAt=2026-01-01T00:00:00.000Z&id=LINK-SYNTHETIC-1&orderCode=987654321'
+            . '&status=PAID&transactions=[{"accountNumber":"SYNTHETIC-ACCOUNT","amount":33000'
+            . ',"counterAccountBankId":"SYNTHETIC-BANK","counterAccountBankName":null'
+            . ',"counterAccountName":"SYNTHETIC PAYER","counterAccountNumber":"SYNTHETIC-TRANSFER"'
+            . ',"description":"Thanh toán đã nhận https://bank.example/receipt"'
+            . ',"reference":"TXN-SYNTHETIC-1","transactionDateTime":"2026-01-01 00:00:00"'
+            . ',"virtualAccountName":null,"virtualAccountNumber":null}]';
         $signature = hash_hmac('sha256', $serialized, 'test-checksum');
+        $invalidSignature = ($signature[0] === '0' ? '1' : '0') . substr($signature, 1);
+        $tamperedData = $data;
+        $tamperedData['transactions'][0]['description'] = 'Thanh toán chưa xác nhận';
 
         self::assertTrue(PayosClient::verifyResponseSignature($data, $signature, 'test-checksum'));
-        self::assertFalse(PayosClient::verifyResponseSignature($data, str_repeat('0', 64), 'test-checksum'));
+        self::assertFalse(PayosClient::verifyResponseSignature($data, $invalidSignature, 'test-checksum'));
+        self::assertFalse(PayosClient::verifyResponseSignature($tamperedData, $signature, 'test-checksum'));
         self::assertFalse(PayosClient::verifyResponseSignature($data, '', 'test-checksum'));
     }
 

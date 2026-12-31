@@ -217,8 +217,6 @@ final class PayosClient implements PaymentGatewayInterface
         foreach ($value as $key => $item) {
             if (is_array($item)) {
                 $value[$key] = self::sortResponseValue($item);
-            } elseif ($item === null || $item === 'null' || $item === 'undefined') {
-                $value[$key] = '';
             }
         }
 
