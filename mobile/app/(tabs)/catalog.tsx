@@ -131,7 +131,7 @@ export default function CatalogScreen() {
         {searchInput ? <Pressable accessibilityRole="button" accessibilityLabel="Xóa tìm kiếm" onPress={() => setSearchInput('')} style={styles.clearSearch}><X size={18} color={colors.ink} /></Pressable> : null}
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sortList}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.sortBar} contentContainerStyle={styles.sortList}>
         {sortOptions.map((option) => <FilterChip key={option.label} label={option.label} selected={sort.label === option.label} onPress={() => setSort(option)} />)}
       </ScrollView>
 
@@ -180,6 +180,7 @@ export default function CatalogScreen() {
         <>
           <FlatList
             key="catalog-grid-2"
+            style={styles.grid}
             data={products}
             keyExtractor={(item) => item.id}
             numColumns={2}
@@ -215,6 +216,7 @@ const styles = StyleSheet.create({
   searchInput: { color: colors.ink, flex: 1, fontSize: 16, minHeight: 48, paddingHorizontal: space.sm },
   clearSearch: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
   sortList: { gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm },
+  sortBar: { flexGrow: 0, flexShrink: 0 },
   chipList: { gap: space.sm, paddingRight: space.md },
   chip: { alignItems: 'center', backgroundColor: colors.card, borderColor: colors.muted, borderRadius: radii.sm, borderWidth: 1, justifyContent: 'center', minHeight: 48, paddingHorizontal: space.md },
   chipSelected: { backgroundColor: colors.ink, borderColor: colors.ink },
@@ -233,6 +235,7 @@ const styles = StyleSheet.create({
   resultLine: { paddingHorizontal: space.md, paddingVertical: space.sm },
   resultText: { color: colors.muted, fontSize: 13 },
   listContent: { paddingHorizontal: space.md, paddingBottom: space.xl },
+  grid: { flex: 1 },
   row: { gap: space.md },
   productCell: { flex: 1, minWidth: 0 },
   leftCell: {},
