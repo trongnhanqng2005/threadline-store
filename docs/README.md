@@ -15,7 +15,8 @@ Hub tài liệu V1 cho cửa hàng quần áo single-vendor. Tài liệu đặc 
 | `architecture/` | [01 System Topology](architecture/01-system-topology.md) | Hoàn thành V1 |
 | `architecture/` | [02 Backend Architecture](architecture/02-backend-architecture.md) | Hoàn thành V1 |
 | `architecture/` | [03 Frontend Architecture](architecture/03-frontend-architecture.md) | Hoàn thành V1 |
-| `architecture/adr/` | [5 ADR](architecture/README.md) | Hoàn thành; ADR-005 ghi nhận session mặc định và lựa chọn “Giữ đăng nhập” |
+| `architecture/` | [04 Mobile Application](architecture/04-mobile-application.md) | Kiến trúc client khách hàng Expo/React Native, auth, PayOS, build và native test |
+| `architecture/adr/` | [6 ADR](architecture/README.md) | ADR-005 session Web; ADR-006 mobile native customer client |
 | `api/` | [00 API Conventions](api/00-api-conventions.md) | Hoàn thành V1 |
 | `api/` | [01 Auth & Customer](api/01-auth-and-customer.md) | Contract V1; auth, remember-me, hồ sơ và địa chỉ trong Slice 2; reset mật khẩu hoãn |
 | `api/` | [02 Catalog & Cart](api/02-catalog-and-cart.md) | Hoàn thành V1 |
