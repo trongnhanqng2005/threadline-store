@@ -1,0 +1,18 @@
+appId: com.threadline.store
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "storefront-brand"
+    timeout: 30000
+- openLink: "threadline://products/ao-thun-relax"
+- extendedWaitUntil:
+    visible:
+      id: "product-title"
+    timeout: 30000
+- assertVisible: ".*Relax"
+- assertVisible: "350[.]000.*"
+- openLink: "threadline://catalog"
+- assertVisible:
+    id: "catalog-search"
